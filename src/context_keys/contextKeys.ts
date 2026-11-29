@@ -47,6 +47,9 @@ export async function isActualContextKey(key: string): Promise<boolean> {
   return !!dataKey
 }
 
+const MAX_CONTEXT_KEY_CACHE_SIZE = 10_000
+const serviceContextKeyDetailsCache = new Map<string, ConditionKey | undefined>()
+
 /**
  * Takes context key and returns the details for it, accounting for any variables in the key
  *
@@ -54,9 +57,20 @@ export async function isActualContextKey(key: string): Promise<boolean> {
  * @returns The details for the context key if it exists. if the key has variables in it it will return the details for the variable key
  */
 async function serviceContextKeyDetails(contextKey: string): Promise<ConditionKey | undefined> {
-  return (
+  const normalized = contextKey.toLowerCase()
+  if (serviceContextKeyDetailsCache.has(normalized)) {
+    return serviceContextKeyDetailsCache.get(normalized)
+  }
+  const details =
     (await findConditionKey(contextKey)) ?? (await placeholderVariableContextKeyDetails(contextKey))
-  )
+  if (serviceContextKeyDetailsCache.size >= MAX_CONTEXT_KEY_CACHE_SIZE) {
+    const oldest = serviceContextKeyDetailsCache.keys().next().value
+    if (oldest !== undefined) {
+      serviceContextKeyDetailsCache.delete(oldest)
+    }
+  }
+  serviceContextKeyDetailsCache.set(normalized, details)
+  return details
 }
 
 /**
