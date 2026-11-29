@@ -289,6 +289,24 @@ describe('convertIamString', () => {
     expect(result.pattern.exec('arn:aws:iam::123456789012:user/Bob')).toBeFalsy()
   })
 
+  it('memoizes compiled regexes for variable-free patterns without leaking across option flags', () => {
+    const request = testRequestWithContext({})
+    const withWildcardsA = convertIamString('arn:aws:s3:::my-bucket/*', request, {
+      replaceWildcards: true
+    })
+    const withWildcardsB = convertIamString('arn:aws:s3:::my-bucket/*', request, {
+      replaceWildcards: true
+    })
+    const literalWildcards = convertIamString('arn:aws:s3:::my-bucket/*', request, {
+      replaceWildcards: false
+    })
+
+    expect(withWildcardsA).toBe(withWildcardsB)
+    expect(withWildcardsA.pattern.test('arn:aws:s3:::my-bucket/key')).toBe(true)
+    expect(literalWildcards.pattern.test('arn:aws:s3:::my-bucket/key')).toBe(false)
+    expect(literalWildcards.pattern.test('arn:aws:s3:::my-bucket/*')).toBe(true)
+  })
+
   describe('convertToRegex - False', () => {
     it('should not make a regular expression if convertToRegex is false', () => {
       //Given a string with a variable

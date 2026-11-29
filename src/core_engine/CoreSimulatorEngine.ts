@@ -321,12 +321,15 @@ export function analyzeIdentityPolicies(
         matches: conditionMatch,
         details: conditionDetails,
         ignoredConditions
-      } = requestMatchesConditions(
-        request,
-        statement.conditions(),
-        statement.effect() as 'Allow' | 'Deny',
-        simulationParameters
-      )
+      } =
+        actionMatch && resourceMatch
+          ? requestMatchesConditions(
+              request,
+              statement.conditions(),
+              statement.effect() as 'Allow' | 'Deny',
+              simulationParameters
+            )
+          : { matches: 'NoMatch' as ConditionMatchResult, details: {}, ignoredConditions: undefined }
 
       const principalMatch: PrincipalMatchResult = 'Match'
       const overallMatch = statementMatches({
@@ -415,12 +418,19 @@ export function analyzeControlPolicies(
           matches: conditionMatch,
           details: conditionDetails,
           ignoredConditions
-        } = requestMatchesConditions(
-          request,
-          statement.conditions(),
-          statement.effect() as 'Allow' | 'Deny',
-          simulationParameters
-        )
+        } =
+          actionMatch && resourceMatch
+            ? requestMatchesConditions(
+                request,
+                statement.conditions(),
+                statement.effect() as 'Allow' | 'Deny',
+                simulationParameters
+              )
+            : {
+                matches: 'NoMatch' as ConditionMatchResult,
+                details: {},
+                ignoredConditions: undefined
+              }
 
         const principalMatch: PrincipalMatchResult = 'Match'
         const overallMatch = statementMatches({
@@ -584,12 +594,15 @@ export function analyzeResourcePolicy(
       matches: conditionMatch,
       details: conditionDetails,
       ignoredConditions
-    } = requestMatchesConditions(
-      request,
-      statement.conditions(),
-      statement.effect() as 'Allow' | 'Deny',
-      simulationParameters
-    )
+    } =
+      actionMatch && resourceMatch && principalMatch !== 'NoMatch'
+        ? requestMatchesConditions(
+            request,
+            statement.conditions(),
+            statement.effect() as 'Allow' | 'Deny',
+            simulationParameters
+          )
+        : { matches: 'NoMatch' as ConditionMatchResult, details: {}, ignoredConditions: undefined }
 
     const overallMatch = statementMatches({
       actionMatch,

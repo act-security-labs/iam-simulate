@@ -4,6 +4,9 @@ import { type AwsRequest } from './request/request.js'
 
 const matchesNothing = new RegExp('a^')
 
+const STATIC_IAM_REGEX_CACHE_MAX = 8192
+const staticIamRegexCache = new Map<string, { pattern: RegExp; errors?: string[] }>()
+
 export interface StringReplaceOptions {
   replaceWildcards: boolean
   convertToRegex: boolean
@@ -39,6 +42,30 @@ export function convertIamString(
   replaceOptions?: Partial<StringReplaceOptions>
 ): { pattern: RegExp; errors?: string[] } | string {
   const options = { ...defaultStringReplaceOptions, ...replaceOptions }
+
+  // Variable-free patterns depend only on (value, replaceWildcards, resolveLiteralEscapes)
+  // and never read request context, so their compiled RegExp can be memoized safely.
+  if (options.convertToRegex && !value.includes('${')) {
+    const cacheKey = `${options.replaceWildcards ? '1' : '0'}:${options.resolveLiteralEscapes ? '1' : '0'}:${value}`
+    const cached = staticIamRegexCache.get(cacheKey)
+    if (cached !== undefined) {
+      return cached
+    }
+    const errors: string[] = []
+    const newValue = replaceIamStringTokens(value, request, options, errors)
+    const result =
+      errors.length > 0
+        ? { pattern: matchesNothing, errors }
+        : { pattern: new RegExp('^' + newValue + '$') }
+    if (staticIamRegexCache.size >= STATIC_IAM_REGEX_CACHE_MAX) {
+      const oldestKey = staticIamRegexCache.keys().next().value
+      if (oldestKey !== undefined) {
+        staticIamRegexCache.delete(oldestKey)
+      }
+    }
+    staticIamRegexCache.set(cacheKey, result)
+    return result
+  }
 
   const errors: string[] = []
   const newValue = replaceIamStringTokens(value, request, options, errors)
