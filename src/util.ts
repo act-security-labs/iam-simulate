@@ -9,8 +9,8 @@ export interface StringReplaceOptions {
   convertToRegex: boolean
   resolveLiteralEscapes?: boolean
   /**
-   * Policy variables to match as a capture group instead of their value, when converting to a regex: a variable
-   * whose value the caller doesn't know. Their names are returned in capture order.
+   * When converting to a regex, match a policy variable this returns true for as a capture group instead of its
+   * value: a variable whose value the caller doesn't know. A variable with a default value is never captured.
    */
   captureVariable?: (variableName: string) => boolean
 }
@@ -54,7 +54,7 @@ export function convertIamString(
   }
 
   if (errors.length > 0) {
-    return { pattern: matchesNothing, errors, capturedVariables: [] }
+    return { pattern: matchesNothing, errors, capturedVariables }
   }
 
   return { pattern: new RegExp('^' + newValue + '$'), capturedVariables }
@@ -195,7 +195,11 @@ function replaceIamStringToken(
   }
   const variableName = defaultParts.at(0)!.trim()
 
-  if (options.convertToRegex && options.captureVariable?.(variableName)) {
+  if (
+    options.convertToRegex &&
+    defaultValue === undefined &&
+    options.captureVariable?.(variableName)
+  ) {
     capturedVariables.push(variableName)
     return '(.*?)'
   }

@@ -729,7 +729,7 @@
     }
   },
   {
-    "name": "Deny Resource variable with unknown value next to a wildcard depends on any value",
+    "name": "Deny Resource variable with unknown value next to a wildcard depends on the values the resource allows",
     "request": {
       "action": "s3:GetObject",
       "resource": {
@@ -776,7 +776,7 @@
             {
               "key": "aws:EpochTime",
               "op": "StringLike",
-              "values": ["*"]
+              "values": ["1000"]
             }
           ]
         }
@@ -785,7 +785,7 @@
         "conditionType": "condition",
         "op": "StringNotLike",
         "key": "aws:EpochTime",
-        "values": ["*"],
+        "values": ["1000"],
         "sources": [
           {
             "effect": "Deny",
@@ -866,6 +866,221 @@
         ],
         "inverted": true
       }
+    }
+  },
+  {
+    "name": "Allow Resource variable with unknown presence is ignored when the request carries a different placeholder",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::b/bob/x",
+        "accountId": "123456789012"
+      },
+      "principal": "arn:aws:iam::123456789012:user/Alice",
+      "context": {
+        "aws:username": "alice"
+      }
+    },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::b/${aws:username}/*"
+          }
+        ]
+      }
+    ],
+    "simulation": {
+      "mode": "Discovery",
+      "discoveryContextKeyConstraints": [
+        {
+          "keyName": "aws:username",
+          "presenceIsKnown": false,
+          "valueIsKnown": false
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredConditions": {
+        "identity": {
+          "allow": [
+            {
+              "key": "aws:username",
+              "op": "StringLike",
+              "values": ["bob"]
+            }
+          ]
+        }
+      },
+      "conditions": {
+        "conditionType": "condition",
+        "op": "StringLike",
+        "key": "aws:username",
+        "values": ["bob"],
+        "sources": [
+          {
+            "effect": "Allow",
+            "policyIdentifier": "0",
+            "policyType": "identity",
+            "statementIndex": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "Deny NotResource variable with unknown value before a wildcard depends on the values the resource allows",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::b/bob/x",
+        "accountId": "123456789012"
+      },
+      "principal": "arn:aws:iam::123456789012:user/Alice",
+      "context": {
+        "aws:username": "alice"
+      }
+    },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*"
+          },
+          {
+            "Effect": "Deny",
+            "Action": "s3:GetObject",
+            "NotResource": "arn:aws:s3:::b/${aws:username}/*"
+          }
+        ]
+      }
+    ],
+    "simulation": {
+      "mode": "Discovery",
+      "discoveryContextKeyConstraints": [
+        {
+          "keyName": "aws:username",
+          "presenceIsKnown": true,
+          "valueIsKnown": false
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredConditions": {
+        "identity": {
+          "deny": [
+            {
+              "key": "aws:username",
+              "op": "StringNotLike",
+              "values": ["bob"]
+            }
+          ]
+        }
+      },
+      "conditions": {
+        "conditionType": "condition",
+        "op": "StringLike",
+        "key": "aws:username",
+        "values": ["bob"],
+        "sources": [
+          {
+            "effect": "Deny",
+            "policyIdentifier": "0",
+            "policyType": "identity",
+            "statementIndex": 2
+          }
+        ],
+        "inverted": true
+      }
+    }
+  },
+  {
+    "name": "Resource variable with unknown presence and a default value resolves as usual",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::b/bob",
+        "accountId": "123456789012"
+      },
+      "principal": "arn:aws:iam::123456789012:user/Alice",
+      "context": {}
+    },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*"
+          },
+          {
+            "Effect": "Deny",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::b/${aws:username, 'bob'}"
+          }
+        ]
+      }
+    ],
+    "simulation": {
+      "mode": "Discovery",
+      "discoveryContextKeyConstraints": [
+        {
+          "keyName": "aws:username",
+          "presenceIsKnown": false,
+          "valueIsKnown": false
+        }
+      ]
+    },
+    "expected": {
+      "response": "ExplicitlyDenied"
+    }
+  },
+  {
+    "name": "Resource variable of a multi value key resolves as usual",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::b/bob",
+        "accountId": "123456789012"
+      },
+      "principal": "arn:aws:iam::123456789012:user/Alice",
+      "context": {
+        "aws:TagKeys": ["bob"]
+      }
+    },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::b/${aws:TagKeys}"
+          }
+        ]
+      }
+    ],
+    "simulation": {
+      "mode": "Discovery",
+      "discoveryContextKeyConstraints": [
+        {
+          "keyName": "aws:TagKeys",
+          "presenceIsKnown": true,
+          "valueIsKnown": false
+        }
+      ]
+    },
+    "expected": {
+      "response": "ImplicitlyDenied"
     }
   }
 ]
