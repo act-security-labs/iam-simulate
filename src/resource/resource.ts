@@ -1,4 +1,5 @@
-import { type Resource, type Statement } from '@actsecurity/iam-policy'
+import { type Condition, loadPolicy, type Resource, type Statement } from '@actsecurity/iam-policy'
+import type { SimulationParameters } from '../core_engine/CoreSimulatorEngine.js'
 import {
   type ResourceExplain,
   resourceMismatchReasons,
@@ -113,44 +114,139 @@ function policyResourcePatternToRegexString(policyString: string): string {
 }
 
 /**
+ * A policy variable in a resource whose value Discovery doesn't know, and the value the request's resource needs it
+ * to hold: the exact text when the rest of the resource pins it, else `*`.
+ */
+interface UnknownResourceVariable {
+  key: string
+  value: string
+}
+
+/** A resource's explain, with the variables of unknown value its match depends on. */
+type ResourceMatch = ResourceExplain & { unknownVariables?: UnknownResourceVariable[] }
+
+/** Whether Discovery doesn't know a policy variable's value. */
+type IsUnknownVariable = (key: string) => boolean
+
+const NO_UNKNOWN_VARIABLES: IsUnknownVariable = () => false
+
+/**
  * Check if a request matches the Resource or NotResource elements of a statement.
+ *
+ * In Discovery mode, a resource that references a policy variable whose value the caller's constraints leave
+ * unknown is matched with that variable as a wildcard. When it can match, the statement's resource match depends
+ * on the variable, so the match is returned with a condition on it: `StringLike` for a Resource, `StringNotLike`
+ * for a NotResource. The caller evaluates those conditions with the statement's own, so the result is conditional
+ * the same way as an unknown condition's.
  *
  * @param request the request to check
  * @param statement the statement to check against
  * @param policyType the type of policy being evaluated
- * @returns true if the request matches the resources in the statement, false otherwise
+ * @param simulationParameters the simulation mode and Discovery constraints, when the caller has them
+ * @returns whether the request matches the resources in the statement, the explain, and the conditions the match
+ *   depends on
  */
 export function requestMatchesStatementResources(
   request: AwsRequest,
   statement: Statement,
-  policyType: PolicyType
-): { matches: boolean; details: Pick<StatementExplain, 'resources' | 'notResources'> } {
+  policyType: PolicyType,
+  simulationParameters?: SimulationParameters
+): {
+  matches: boolean
+  details: Pick<StatementExplain, 'resources' | 'notResources'>
+  conditions: Condition[]
+} {
+  const isUnknownVariable = unknownVariableTest(request, simulationParameters)
   if (statement.isResourceStatement()) {
-    const { matches, explains } = requestMatchesResources(
+    const { matches, explains, conditions } = requestMatchesResources(
       request,
       statement.resources(),
       'Resource',
       statement.effect() as 'Allow' | 'Deny',
-      policyType
+      policyType,
+      isUnknownVariable
     )
     if (!statement.resourceIsArray()) {
-      return { matches, details: { resources: explains[0] } }
+      return { matches, details: { resources: explains[0] }, conditions }
     }
-    return { matches, details: { resources: explains } }
+    return { matches, details: { resources: explains }, conditions }
   } else if (statement.isNotResourceStatement()) {
-    const { matches, explains } = requestMatchesNotResources(
+    const { matches, explains, conditions } = requestMatchesNotResources(
       request,
       statement.notResources(),
       'NotResource',
       statement.effect() as 'Allow' | 'Deny',
-      policyType
+      policyType,
+      isUnknownVariable
     )
     if (!statement.notResourceIsArray()) {
-      return { matches, details: { notResources: explains[0] } }
+      return { matches, details: { notResources: explains[0] }, conditions }
     }
-    return { matches, details: { notResources: explains } }
+    return { matches, details: { notResources: explains }, conditions }
   }
-  return { matches: true, details: {} }
+  return { matches: true, details: {}, conditions: [] }
+}
+
+/**
+ * Which policy variables Discovery doesn't know the value of: a key the caller's constraints configure with an
+ * unknown presence, or with a known presence and an unknown value when the request carries it. An unconstrained key,
+ * or a key known absent, resolves as it does outside Discovery.
+ *
+ * @param request the request whose context the variables resolve from
+ * @param simulationParameters the simulation mode and Discovery constraints
+ * @returns the test for one variable's key
+ */
+function unknownVariableTest(
+  request: AwsRequest,
+  simulationParameters: SimulationParameters | undefined
+): IsUnknownVariable {
+  if (simulationParameters?.simulationMode !== 'Discovery') {
+    return NO_UNKNOWN_VARIABLES
+  }
+  return (key) => {
+    const constraint = simulationParameters.discoveryContextKeyConstraints.constraintFor(key)
+    if (!constraint.explicitlyConfigured) {
+      return false
+    }
+    if (!constraint.presenceIsKnown) {
+      return true
+    }
+    return request.contextKeyExists(key) && !constraint.valueIsKnown
+  }
+}
+
+/**
+ * The conditions a resource match depends on: one per variable key, holding every value an element needs (any one
+ * of them lets the request through).
+ *
+ * @param operator `StringLike` for a Resource, `StringNotLike` for a NotResource
+ * @param variables the unknown variables of the elements the match depends on
+ * @returns the conditions, parsed as policy conditions
+ */
+function conditionsOn(
+  operator: 'StringLike' | 'StringNotLike',
+  variables: UnknownResourceVariable[]
+): Condition[] {
+  if (variables.length === 0) {
+    return []
+  }
+  const valuesByKey = new Map<string, Set<string>>()
+  for (const { key, value } of variables) {
+    const values = valuesByKey.get(key) ?? new Set<string>()
+    values.add(value)
+    valuesByKey.set(key, values)
+  }
+  const condition: Record<string, string[]> = {}
+  for (const [key, values] of valuesByKey) {
+    condition[key] = values.has('*') ? ['*'] : [...values]
+  }
+  const policy = loadPolicy({
+    Version: '2012-10-17',
+    Statement: [
+      { Effect: 'Allow', Action: '*', Resource: '*', Condition: { [operator]: condition } }
+    ]
+  })
+  return policy.statements()[0].conditions()
 }
 
 /**
@@ -168,13 +264,42 @@ export function requestMatchesResources(
   policyResources: Resource[],
   resourceType: 'Resource' | 'NotResource',
   effect: 'Allow' | 'Deny',
-  policyType: PolicyType
-): { matches: boolean; explains: ResourceExplain[] } {
-  const explains = policyResources.map((policyResource) =>
-    singleResourceMatchesRequest(request, policyResource, resourceType, effect, policyType)
+  policyType: PolicyType,
+  isUnknownVariable: IsUnknownVariable = NO_UNKNOWN_VARIABLES
+): { matches: boolean; explains: ResourceExplain[]; conditions: Condition[] } {
+  const results = policyResources.map((policyResource) =>
+    singleResourceMatchesRequest(
+      request,
+      policyResource,
+      resourceType,
+      effect,
+      policyType,
+      isUnknownVariable
+    )
   )
-  const matches = explains.some((explain) => explain.matches)
-  return { matches, explains }
+  const explains = results.map(explainOf)
+  const matching = results.filter((result) => result.matches)
+  if (matching.some((result) => result.unknownVariables === undefined)) {
+    return { matches: true, explains, conditions: [] }
+  }
+  const unknownVariables = matching.flatMap((result) => result.unknownVariables ?? [])
+  const distinctKeys = new Set(unknownVariables.map(({ key }) => key))
+  // A condition per key holds the values of one key; elements that each need a different key can't be joined, so
+  // each key only records that the match depends on it.
+  const variables =
+    matching.length > 1 && distinctKeys.size > 1
+      ? unknownVariables.map(({ key }) => ({ key, value: '*' }))
+      : unknownVariables
+  return {
+    matches: matching.length > 0,
+    explains,
+    conditions: conditionsOn('StringLike', variables)
+  }
+}
+
+/** A resource match's public explain, without the variables it depends on. */
+function explainOf({ unknownVariables: _, ...explain }: ResourceMatch): ResourceExplain {
+  return explain
 }
 
 /**
@@ -192,16 +317,26 @@ export function requestMatchesNotResources(
   policyResources: Resource[],
   resourceType: 'Resource' | 'NotResource',
   effect: 'Allow' | 'Deny',
-  policyType: PolicyType
-): { matches: boolean; explains: ResourceExplain[] } {
+  policyType: PolicyType,
+  isUnknownVariable: IsUnknownVariable = NO_UNKNOWN_VARIABLES
+): { matches: boolean; explains: ResourceExplain[]; conditions: Condition[] } {
+  const unknownVariables: UnknownResourceVariable[] = []
   const explains = policyResources.map((policyResource) => {
-    const explain = singleResourceMatchesRequest(
+    const result = singleResourceMatchesRequest(
       request,
       policyResource,
       resourceType,
       effect,
-      policyType
+      policyType,
+      isUnknownVariable
     )
+    // An element the request is in only for some values of an unknown variable keeps the request outside it for
+    // every other value: the NotResource matches if the variable holds none of them.
+    if (result.unknownVariables !== undefined) {
+      unknownVariables.push(...result.unknownVariables)
+      return { ...explainOf(result), matches: true }
+    }
+    const explain = explainOf(result)
     if (shouldInvertNotResourceExplain(explain)) {
       explain.matches = !explain.matches
       delete explain.errors
@@ -210,7 +345,11 @@ export function requestMatchesNotResources(
     return explain
   })
   const matches = !explains.some((explain) => !explain.matches)
-  return { matches, explains }
+  return {
+    matches,
+    explains,
+    conditions: matches ? conditionsOn('StringNotLike', unknownVariables) : []
+  }
 }
 
 /**
@@ -284,8 +423,9 @@ function singleResourceMatchesRequest(
   policyResource: Resource,
   resourceType: 'Resource' | 'NotResource',
   effect: 'Allow' | 'Deny',
-  policyType: PolicyType
-): ResourceExplain {
+  policyType: PolicyType,
+  isUnknownVariable: IsUnknownVariable
+): ResourceMatch {
   // Policy is all resources
   if (policyResource.isAllResources()) {
     return {
@@ -333,7 +473,8 @@ function singleResourceMatchesRequest(
       createExpandedResource(segments.join(':')),
       resourceType,
       effect,
-      policyType
+      policyType,
+      isUnknownVariable
     )
     // Preserve the original (unexpanded) resource value in the explain
     result.resource = policyResource.value()
@@ -515,7 +656,9 @@ function singleResourceMatchesRequest(
     }
 
     const requestResourceId = resource.resource().slice(policyProduct.length)
-    const { pattern, errors } = convertIamString(policyResourceId, request)
+    const { pattern, errors, capturedVariables } = convertIamString(policyResourceId, request, {
+      captureVariable: isUnknownVariable
+    })
     const resolvedResourceId = convertIamString(policyResourceId, request, {
       convertToRegex: false,
       replaceWildcards: false
@@ -525,7 +668,8 @@ function singleResourceMatchesRequest(
       resolvedResourceId
     const resolvedValue = resolvedResource === policyResource.value() ? undefined : resolvedResource
 
-    if (!pattern.test(requestResourceId)) {
+    const captured = pattern.exec(requestResourceId)
+    if (!captured) {
       const mismatchReason = errors?.length ? 'unresolvablePolicyVariable' : 'resourceIdMismatch'
       return {
         resource: policyResource.value(),
@@ -536,10 +680,18 @@ function singleResourceMatchesRequest(
       }
     }
 
+    if (capturedVariables.length === 0) {
+      return {
+        resource: policyResource.value(),
+        matches: true,
+        resolvedValue
+      }
+    }
+
     return {
       resource: policyResource.value(),
       matches: true,
-      resolvedValue
+      unknownVariables: unknownVariablesOf({ policyResourceId, capturedVariables, captured })
     }
   } else {
     throw new Error('Unknown resource type')
@@ -701,4 +853,31 @@ function nextResourcePatternIndexesAfterOneCharacter(
     return [index + 1]
   }
   return [index + 1]
+}
+
+/**
+ * The variables of unknown value a resource id matched as wildcards, each with the value the request needs it to hold:
+ * the text it captured when the id pins it (the rest of the id is literal, and the variable appears once), else `*`.
+ *
+ * @param policyResourceId the policy's resource id
+ * @param capturedVariables the variables matched as capture groups, in capture order
+ * @param captured the id's match of the request's resource id
+ * @returns one unknown variable per capture
+ */
+function unknownVariablesOf({
+  policyResourceId,
+  capturedVariables,
+  captured
+}: {
+  policyResourceId: string
+  capturedVariables: string[]
+  captured: RegExpExecArray
+}): UnknownResourceVariable[] {
+  const restIsLiteral = !/[*?]/.test(policyResourceId.replace(/\$\{[^}]*\}/g, ''))
+  const appearsOnce = new Set(capturedVariables).size === capturedVariables.length
+  return capturedVariables.map((key, index) => {
+    const value = captured[index + 1]
+    const pinned = restIsLiteral && appearsOnce && !/[*?]/.test(value)
+    return { key, value: pinned ? value : '*' }
+  })
 }

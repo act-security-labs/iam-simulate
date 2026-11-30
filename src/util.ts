@@ -8,6 +8,11 @@ export interface StringReplaceOptions {
   replaceWildcards: boolean
   convertToRegex: boolean
   resolveLiteralEscapes?: boolean
+  /**
+   * Policy variables to match as a capture group instead of their value, when converting to a regex: a variable
+   * whose value the caller doesn't know. Their names are returned in capture order.
+   */
+  captureVariable?: (variableName: string) => boolean
 }
 
 const defaultStringReplaceOptions: StringReplaceOptions = {
@@ -32,26 +37,27 @@ export function convertIamString(
   value: string,
   request: AwsRequest,
   replaceOptions?: Partial<StringReplaceOptions>
-): { pattern: RegExp; errors?: string[] }
+): { pattern: RegExp; errors?: string[]; capturedVariables: string[] }
 export function convertIamString(
   value: string,
   request: AwsRequest,
   replaceOptions?: Partial<StringReplaceOptions>
-): { pattern: RegExp; errors?: string[] } | string {
+): { pattern: RegExp; errors?: string[]; capturedVariables: string[] } | string {
   const options = { ...defaultStringReplaceOptions, ...replaceOptions }
 
   const errors: string[] = []
-  const newValue = replaceIamStringTokens(value, request, options, errors)
+  const capturedVariables: string[] = []
+  const newValue = replaceIamStringTokens(value, request, options, errors, capturedVariables)
 
   if (!options.convertToRegex) {
     return newValue
   }
 
   if (errors.length > 0) {
-    return { pattern: matchesNothing, errors }
+    return { pattern: matchesNothing, errors, capturedVariables: [] }
   }
 
-  return { pattern: new RegExp('^' + newValue + '$') }
+  return { pattern: new RegExp('^' + newValue + '$'), capturedVariables }
 }
 
 /**
@@ -70,7 +76,8 @@ export function resolveIamConditionString(
     value,
     request,
     { replaceWildcards: false, convertToRegex: false, resolveLiteralEscapes: true },
-    errors
+    errors,
+    []
   )
   return { value: resolved, errors }
 }
@@ -88,7 +95,8 @@ function replaceIamStringTokens(
   value: string,
   request: AwsRequest,
   options: StringReplaceOptions,
-  errors: string[]
+  errors: string[],
+  capturedVariables: string[]
 ): string {
   let newValue = ''
   let literalStart = 0
@@ -99,7 +107,7 @@ function replaceIamStringTokens(
 
     if (character == '*' || character == '?') {
       newValue += replaceLiteralSpan(value.slice(literalStart, index), options)
-      newValue += replaceIamStringToken(character, request, options, errors)
+      newValue += replaceIamStringToken(character, request, options, errors, capturedVariables)
       index++
       literalStart = index
     } else if (character == '$' && value[index + 1] == '{') {
@@ -113,7 +121,8 @@ function replaceIamStringTokens(
           value.slice(index, variableEndIndex + 1),
           request,
           options,
-          errors
+          errors,
+          capturedVariables
         )
         index = variableEndIndex + 1
         literalStart = index
@@ -145,13 +154,15 @@ function replaceLiteralSpan(literal: string, options: StringReplaceOptions): str
  * @param request the request context used to resolve policy variables
  * @param options controls wildcard replacement and regex conversion behavior
  * @param errors collects variable resolution errors that make the value unable to match
+ * @param capturedVariables collects, in capture order, the variables matched as a capture group
  * @returns the token replacement value
  */
 function replaceIamStringToken(
   match: string,
   request: AwsRequest,
   options: StringReplaceOptions,
-  errors: string[]
+  errors: string[],
+  capturedVariables: string[]
 ): string {
   if (match == '?') {
     return replacementValue(match, '\\?', '.', options)
@@ -183,6 +194,11 @@ function replaceIamStringToken(
     }
   }
   const variableName = defaultParts.at(0)!.trim()
+
+  if (options.convertToRegex && options.captureVariable?.(variableName)) {
+    capturedVariables.push(variableName)
+    return '(.*?)'
+  }
 
   const { value: requestValue, error: requestValueError } = getContextSingleValue(
     request,

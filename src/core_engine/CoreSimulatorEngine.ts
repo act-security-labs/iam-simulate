@@ -308,11 +308,11 @@ export function analyzeIdentityPolicies(
 
   for (const policy of identityPolicies) {
     for (const statement of policy.statements()) {
-      const { matches: resourceMatch, details: resourceDetails } = requestMatchesStatementResources(
-        request,
-        statement,
-        policyType
-      )
+      const {
+        matches: resourceMatch,
+        details: resourceDetails,
+        conditions: resourceConditions
+      } = requestMatchesStatementResources(request, statement, policyType, simulationParameters)
       const { matches: actionMatch, details: actionDetails } = requestMatchesStatementActions(
         request,
         statement
@@ -323,7 +323,7 @@ export function analyzeIdentityPolicies(
         ignoredConditions
       } = requestMatchesConditions(
         request,
-        statement.conditions(),
+        [...statement.conditions(), ...resourceConditions],
         statement.effect() as 'Allow' | 'Deny',
         simulationParameters
       )
@@ -405,8 +405,11 @@ export function analyzeControlPolicies(
     }
     for (const policy of controlPolicy.policies) {
       for (const statement of policy.statements()) {
-        const { matches: resourceMatch, details: resourceDetails } =
-          requestMatchesStatementResources(request, statement, policyType)
+        const {
+          matches: resourceMatch,
+          details: resourceDetails,
+          conditions: resourceConditions
+        } = requestMatchesStatementResources(request, statement, policyType, simulationParameters)
         const { matches: actionMatch, details: actionDetails } = requestMatchesStatementActions(
           request,
           statement
@@ -417,7 +420,7 @@ export function analyzeControlPolicies(
           ignoredConditions
         } = requestMatchesConditions(
           request,
-          statement.conditions(),
+          [...statement.conditions(), ...resourceConditions],
           statement.effect() as 'Allow' | 'Deny',
           simulationParameters
         )
@@ -542,11 +545,11 @@ export function analyzeResourcePolicy(
   ]
 
   for (const statement of resourcePolicy.statements()) {
-    const { matches: resourceMatch, details: resourceDetails } = requestMatchesStatementResources(
-      request,
-      statement,
-      'resource'
-    )
+    const {
+      matches: resourceMatch,
+      details: resourceDetails,
+      conditions: resourceConditions
+    } = requestMatchesStatementResources(request, statement, 'resource', simulationParameters)
     const { matches: actionMatch, details: actionDetails } = requestMatchesStatementActions(
       request,
       statement
@@ -586,7 +589,7 @@ export function analyzeResourcePolicy(
       ignoredConditions
     } = requestMatchesConditions(
       request,
-      statement.conditions(),
+      [...statement.conditions(), ...resourceConditions],
       statement.effect() as 'Allow' | 'Deny',
       simulationParameters
     )
