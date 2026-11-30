@@ -9,11 +9,14 @@ export interface StringReplaceOptions {
   convertToRegex: boolean
   resolveLiteralEscapes?: boolean
   /**
-   * When converting to a regex, match a variable without a default value as a `(.*?)` group instead of its value when
+   * When converting to a regex, match a variable without a default value as a {@link CAPTURED_VARIABLE} group instead of its value when
    * this returns true. Called once per variable, in order of appearance.
    */
   captureVariable?: (variableName: string) => boolean
 }
+
+/** The regex group a captured variable is matched as. */
+export const CAPTURED_VARIABLE = '(.*?)'
 
 const defaultStringReplaceOptions: StringReplaceOptions = {
   replaceWildcards: true,
@@ -193,7 +196,7 @@ function replaceIamStringToken(
     defaultValue === undefined &&
     options.captureVariable?.(variableName)
   ) {
-    return '(.*?)'
+    return CAPTURED_VARIABLE
   }
 
   const { value: requestValue, error: requestValueError } = getContextSingleValue(
@@ -234,7 +237,7 @@ function replaceIamStringToken(
  * @param str the string to escape regex characters in
  * @returns the string with regex characters escaped
  */
-function escapeRegexCharacters(str: string): string {
+export function escapeRegexCharacters(str: string): string {
   let escaped = ''
 
   for (const character of str) {

@@ -7,7 +7,12 @@ import {
 } from '../explain/statementExplain.js'
 import { type PolicyType } from '../policyType.js'
 import { type AwsRequest } from '../request/request.js'
-import { convertIamString, getResourceSegments } from '../util.js'
+import {
+  CAPTURED_VARIABLE,
+  convertIamString,
+  escapeRegexCharacters,
+  getResourceSegments
+} from '../util.js'
 
 type ShortArnBehavior = 'expand' | 'reject' | 'noMatch'
 
@@ -804,8 +809,9 @@ function nextResourcePatternIndexesAfterOneCharacter(
 }
 
 /**
- * The one variable of unknown value in a policy resource id and every value of it that lets the id match the request's
- * resource id, or undefined to resolve the id as usual: no such variable, several, or too many values.
+ * The one variable of unknown value in a policy resource id, wherever it appears, and every value of it that lets the
+ * id match the request's resource id, or undefined to resolve the id as usual: no such variable, several different
+ * ones, or too many values.
  */
 function unknownVariableValues(
   policyResourceId: string,
@@ -823,20 +829,27 @@ function unknownVariableValues(
       return true
     }
   })
-  if (errors || keys.length !== 1) {
+  if (errors || new Set(keys).size !== 1) {
     return undefined
   }
-  const [before, after] = pattern.source.split('(.*?)')
-  const [head, tail] = [new RegExp(`${before}$`), new RegExp(`^${after}`)]
+  const captures = pattern.source.split(CAPTURED_VARIABLE)
+  const [head, tail] = [
+    new RegExp(`${captures[0]}$`),
+    new RegExp(`^${captures.slice(1).join(CAPTURED_VARIABLE)}`)
+  ]
   const offsets = [...Array(requestResourceId.length + 1).keys()]
   const starts = offsets.filter((i) => head.test(requestResourceId.slice(0, i)))
   const ends = offsets.filter((i) => tail.test(requestResourceId.slice(i)))
-  const values = new Set(
+  const candidates = new Set(
     starts.flatMap((start) =>
       ends.filter((end) => end >= start).map((end) => requestResourceId.slice(start, end))
     )
   )
-  return values.size > MAX_UNKNOWN_VARIABLE_VALUES
-    ? undefined
-    : { key: keys[0], values: [...values] }
+  // A variable that appears more than once holds one value at every occurrence.
+  const values = [...candidates].filter(
+    (value) =>
+      keys.length === 1 ||
+      new RegExp(captures.join(escapeRegexCharacters(value))).test(requestResourceId)
+  )
+  return values.length > MAX_UNKNOWN_VARIABLE_VALUES ? undefined : { key: keys[0], values }
 }
