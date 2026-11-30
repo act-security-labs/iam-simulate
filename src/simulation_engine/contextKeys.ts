@@ -3,6 +3,7 @@ import {
   iamActionDetails,
   type ResourceType
 } from '@actsecurity/iam-data'
+import { getActiveContextKeyCache } from '../contextKeyCache.js'
 import { variableIndexInContextKey } from '../context_keys/contextKeys.js'
 import { isS3BucketOrObjectArn, isWildcardOnlyAction, lowerCaseAll } from '../util.js'
 import { getResourceTypesForAction } from './resourceTypes.js'
@@ -11,8 +12,6 @@ export interface AllowedContextKeysMatcher {
   readonly keys: ReadonlySet<string>
   readonly variablePrefixes: readonly string[]
 }
-
-const allowedContextKeysCache = new Map<string, Promise<AllowedContextKeysMatcher>>()
 
 function buildAllowedContextKeysMatcher(keys: string[]): AllowedContextKeysMatcher {
   const keySet = new Set(keys)
@@ -27,8 +26,9 @@ function buildAllowedContextKeysMatcher(keys: string[]): AllowedContextKeysMatch
 }
 
 /**
- * Memoized lookup of the allowed context key set and precomputed variable prefixes for a
- * `(service, action, resourceType, s3BucketAbac)` combination.
+ * Lookup of the allowed context key set and precomputed variable prefixes for a
+ * `(service, action, resourceType, s3BucketAbac)` combination. Consults the optional
+ * shared context-key cache only when enabled via `enableContextKeyCache()`.
  */
 export async function allowedContextKeysMatcherForRequest(
   service: string,
@@ -37,33 +37,37 @@ export async function allowedContextKeysMatcherForRequest(
   bucketAbacEnabled: boolean,
   suggestedResourceType: ResourceType | undefined
 ): Promise<AllowedContextKeysMatcher> {
-  const isS3Resource = isS3BucketOrObjectArn(resource)
-  const abacFlag = isS3Resource && !bucketAbacEnabled ? '0' : '1'
-  const resourceTypeKey = suggestedResourceType?.key ?? ''
-  if (suggestedResourceType !== undefined || (await isWildcardOnlyAction(service, action))) {
-    const cacheKey = `${service.toLowerCase()}:${action.toLowerCase()}|${resourceTypeKey}|${abacFlag}`
-    const cached = allowedContextKeysCache.get(cacheKey)
-    if (cached !== undefined) {
-      return cached
-    }
-    const pending = allowedContextKeysForRequest(
-      service,
-      action,
-      resource,
-      bucketAbacEnabled,
-      suggestedResourceType
-    ).then(buildAllowedContextKeysMatcher)
-    allowedContextKeysCache.set(cacheKey, pending)
-    try {
-      return await pending
-    } catch (error) {
-      allowedContextKeysCache.delete(cacheKey)
-      throw error
-    }
+  const compute = async (): Promise<AllowedContextKeysMatcher> =>
+    buildAllowedContextKeysMatcher(
+      await allowedContextKeysForRequest(
+        service,
+        action,
+        resource,
+        bucketAbacEnabled,
+        suggestedResourceType
+      )
+    )
+
+  const cache = getActiveContextKeyCache()
+  if (!cache?.getOrComputeAllowedContextKeys) {
+    return compute()
   }
-  return buildAllowedContextKeysMatcher(
-    await allowedContextKeysForRequest(service, action, resource, bucketAbacEnabled, suggestedResourceType)
-  )
+
+  const isS3Resource = isS3BucketOrObjectArn(resource)
+  const effectiveBucketAbac = !(isS3Resource && !bucketAbacEnabled)
+  if (suggestedResourceType !== undefined || (await isWildcardOnlyAction(service, action))) {
+    return cache.getOrComputeAllowedContextKeys(
+      {
+        service: service.toLowerCase(),
+        action: action.toLowerCase(),
+        resourceTypeKey: suggestedResourceType?.key ?? '',
+        bucketAbacEnabled: effectiveBucketAbac
+      },
+      compute
+    )
+  }
+
+  return compute()
 }
 
 /**

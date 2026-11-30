@@ -43,7 +43,17 @@ export type {
   ResourceExplain,
   StatementExplain
 } from './explain/statementExplain.js'
-export { allowedContextKeysForRequest } from './simulation_engine/contextKeys.js'
+export {
+  ContextKeyCache,
+  disableContextKeyCache,
+  enableContextKeyCache,
+  type AllowedContextKeysCacheKey,
+  type ContextKeyCacheProvider
+} from './contextKeyCache.js'
+export {
+  allowedContextKeysForRequest,
+  type AllowedContextKeysMatcher
+} from './simulation_engine/contextKeys.js'
 export {
   anonymousPrincipal,
   isAnonymousRequestPrincipal,

@@ -5,6 +5,7 @@ import {
   iamConditionKeysForService,
   iamServiceExists
 } from '@actsecurity/iam-data'
+import { getActiveContextKeyCache } from '../contextKeyCache.js'
 import { getGlobalConditionKeyWithOrWithoutPrefix } from '../global_conditions/globalConditionKeys.js'
 import { type ConditionKeyType } from './contextKeyTypes.js'
 
@@ -47,9 +48,6 @@ export async function isActualContextKey(key: string): Promise<boolean> {
   return !!dataKey
 }
 
-const MAX_CONTEXT_KEY_CACHE_SIZE = 10_000
-const serviceContextKeyDetailsCache = new Map<string, ConditionKey | undefined>()
-
 /**
  * Takes context key and returns the details for it, accounting for any variables in the key
  *
@@ -57,20 +55,14 @@ const serviceContextKeyDetailsCache = new Map<string, ConditionKey | undefined>(
  * @returns The details for the context key if it exists. if the key has variables in it it will return the details for the variable key
  */
 async function serviceContextKeyDetails(contextKey: string): Promise<ConditionKey | undefined> {
-  const normalized = contextKey.toLowerCase()
-  if (serviceContextKeyDetailsCache.has(normalized)) {
-    return serviceContextKeyDetailsCache.get(normalized)
-  }
-  const details =
+  const compute = async (): Promise<ConditionKey | undefined> =>
     (await findConditionKey(contextKey)) ?? (await placeholderVariableContextKeyDetails(contextKey))
-  if (serviceContextKeyDetailsCache.size >= MAX_CONTEXT_KEY_CACHE_SIZE) {
-    const oldest = serviceContextKeyDetailsCache.keys().next().value
-    if (oldest !== undefined) {
-      serviceContextKeyDetailsCache.delete(oldest)
-    }
+
+  const cache = getActiveContextKeyCache()
+  if (!cache?.getOrComputeConditionKeyDetails) {
+    return compute()
   }
-  serviceContextKeyDetailsCache.set(normalized, details)
-  return details
+  return cache.getOrComputeConditionKeyDetails(contextKey.toLowerCase(), compute)
 }
 
 /**

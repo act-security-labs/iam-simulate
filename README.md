@@ -17,6 +17,29 @@ The simulator currently supports these features of AWS IAM
 - Same Account and Cross Account Requests
 - Custom trust behavior for IAM Trust Policies and KMS Key Policies
 
+### Optional context key cache
+
+Context key metadata and allowed-context-key lookups do not cache by default. For workloads that
+repeatedly simulate the same `(service, action, resourceType)` shapes, opt in once without changing
+individual simulation calls:
+
+```typescript
+import {
+  enableContextKeyCache,
+  disableContextKeyCache,
+  ContextKeyCache
+} from '@actsecurity/iam-simulate'
+
+enableContextKeyCache() // Built-in FIFO cache, up to 10,000 entries per map.
+// Or supply a custom capacity, or any ContextKeyCacheProvider implementation:
+enableContextKeyCache(new ContextKeyCache(50_000))
+// Run simulations; lookups consult the shared cache.
+disableContextKeyCache()
+```
+
+Enabling again replaces the active cache; disabling detaches it. A custom `ContextKeyCacheProvider`
+is responsible for returning correct results and managing its own memory bounds.
+
 ### IAM string-value comparisons
 
 The package exports `iamStringEquals`, `iamStringEqualsIgnoreCase`, and
