@@ -9,8 +9,8 @@ export interface StringReplaceOptions {
   convertToRegex: boolean
   resolveLiteralEscapes?: boolean
   /**
-   * When converting to a regex, match a policy variable this returns true for as a capture group instead of its
-   * value: a variable whose value the caller doesn't know. A variable with a default value is never captured.
+   * When converting to a regex, match a variable without a default value as a `(.*?)` group instead of its value when
+   * this returns true. Called once per variable, in order of appearance.
    */
   captureVariable?: (variableName: string) => boolean
 }
@@ -37,27 +37,26 @@ export function convertIamString(
   value: string,
   request: AwsRequest,
   replaceOptions?: Partial<StringReplaceOptions>
-): { pattern: RegExp; errors?: string[]; capturedVariables: string[] }
+): { pattern: RegExp; errors?: string[] }
 export function convertIamString(
   value: string,
   request: AwsRequest,
   replaceOptions?: Partial<StringReplaceOptions>
-): { pattern: RegExp; errors?: string[]; capturedVariables: string[] } | string {
+): { pattern: RegExp; errors?: string[] } | string {
   const options = { ...defaultStringReplaceOptions, ...replaceOptions }
 
   const errors: string[] = []
-  const capturedVariables: string[] = []
-  const newValue = replaceIamStringTokens(value, request, options, errors, capturedVariables)
+  const newValue = replaceIamStringTokens(value, request, options, errors)
 
   if (!options.convertToRegex) {
     return newValue
   }
 
   if (errors.length > 0) {
-    return { pattern: matchesNothing, errors, capturedVariables }
+    return { pattern: matchesNothing, errors }
   }
 
-  return { pattern: new RegExp('^' + newValue + '$'), capturedVariables }
+  return { pattern: new RegExp('^' + newValue + '$') }
 }
 
 /**
@@ -76,8 +75,7 @@ export function resolveIamConditionString(
     value,
     request,
     { replaceWildcards: false, convertToRegex: false, resolveLiteralEscapes: true },
-    errors,
-    []
+    errors
   )
   return { value: resolved, errors }
 }
@@ -95,8 +93,7 @@ function replaceIamStringTokens(
   value: string,
   request: AwsRequest,
   options: StringReplaceOptions,
-  errors: string[],
-  capturedVariables: string[]
+  errors: string[]
 ): string {
   let newValue = ''
   let literalStart = 0
@@ -107,7 +104,7 @@ function replaceIamStringTokens(
 
     if (character == '*' || character == '?') {
       newValue += replaceLiteralSpan(value.slice(literalStart, index), options)
-      newValue += replaceIamStringToken(character, request, options, errors, capturedVariables)
+      newValue += replaceIamStringToken(character, request, options, errors)
       index++
       literalStart = index
     } else if (character == '$' && value[index + 1] == '{') {
@@ -121,8 +118,7 @@ function replaceIamStringTokens(
           value.slice(index, variableEndIndex + 1),
           request,
           options,
-          errors,
-          capturedVariables
+          errors
         )
         index = variableEndIndex + 1
         literalStart = index
@@ -154,15 +150,13 @@ function replaceLiteralSpan(literal: string, options: StringReplaceOptions): str
  * @param request the request context used to resolve policy variables
  * @param options controls wildcard replacement and regex conversion behavior
  * @param errors collects variable resolution errors that make the value unable to match
- * @param capturedVariables collects, in capture order, the variables matched as a capture group
  * @returns the token replacement value
  */
 function replaceIamStringToken(
   match: string,
   request: AwsRequest,
   options: StringReplaceOptions,
-  errors: string[],
-  capturedVariables: string[]
+  errors: string[]
 ): string {
   if (match == '?') {
     return replacementValue(match, '\\?', '.', options)
@@ -194,13 +188,11 @@ function replaceIamStringToken(
     }
   }
   const variableName = defaultParts.at(0)!.trim()
-
   if (
     options.convertToRegex &&
     defaultValue === undefined &&
     options.captureVariable?.(variableName)
   ) {
-    capturedVariables.push(variableName)
     return '(.*?)'
   }
 

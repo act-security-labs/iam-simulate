@@ -1082,5 +1082,151 @@
     "expected": {
       "response": "ImplicitlyDenied"
     }
+  },
+  {
+    "name": "Resource variable of an unconstrained key resolves as usual",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::b/epoch-1000",
+        "accountId": "123456789012"
+      },
+      "principal": "arn:aws:iam::123456789012:user/Alice",
+      "context": {
+        "aws:EpochTime": "1000"
+      }
+    },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*"
+          },
+          {
+            "Effect": "Deny",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::b/epoch-${aws:EpochTime}"
+          }
+        ]
+      }
+    ],
+    "simulation": {
+      "mode": "Discovery"
+    },
+    "expected": {
+      "response": "ExplicitlyDenied"
+    }
+  },
+  {
+    "name": "Resource variables of different unknown keys in different elements resolve as usual",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::b/bob",
+        "accountId": "123456789012"
+      },
+      "principal": "arn:aws:iam::123456789012:user/Alice",
+      "context": {
+        "aws:username": "x",
+        "aws:userid": "y"
+      }
+    },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": ["arn:aws:s3:::b/${aws:username}", "arn:aws:s3:::b/${aws:userid}"]
+          }
+        ]
+      }
+    ],
+    "simulation": {
+      "mode": "Discovery",
+      "discoveryContextKeyConstraints": [
+        {
+          "keyName": "aws:username",
+          "presenceIsKnown": true,
+          "valueIsKnown": false
+        },
+        {
+          "keyName": "aws:userid",
+          "presenceIsKnown": true,
+          "valueIsKnown": false
+        }
+      ]
+    },
+    "expected": {
+      "response": "ImplicitlyDenied"
+    }
+  },
+  {
+    "name": "Resource variable with unknown value is required to hold the matched text literally",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::b/user-a${x}",
+        "accountId": "123456789012"
+      },
+      "principal": "arn:aws:iam::123456789012:user/Alice",
+      "context": {
+        "aws:userid": "B"
+      }
+    },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::b/user-${aws:userid}"
+          }
+        ]
+      }
+    ],
+    "simulation": {
+      "mode": "Discovery",
+      "discoveryContextKeyConstraints": [
+        {
+          "keyName": "aws:userid",
+          "presenceIsKnown": true,
+          "valueIsKnown": false
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredConditions": {
+        "identity": {
+          "allow": [
+            {
+              "key": "aws:userid",
+              "op": "StringLike",
+              "values": ["a${$}{x}"]
+            }
+          ]
+        }
+      },
+      "conditions": {
+        "conditionType": "condition",
+        "op": "StringLike",
+        "key": "aws:userid",
+        "values": ["a${$}{x}"],
+        "sources": [
+          {
+            "effect": "Allow",
+            "policyIdentifier": "0",
+            "policyType": "identity",
+            "statementIndex": 1
+          }
+        ]
+      }
+    }
   }
 ]
