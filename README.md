@@ -30,15 +30,22 @@ import {
   ContextKeyCache
 } from '@actsecurity/iam-simulate'
 
-enableContextKeyCache() // Built-in FIFO cache, up to 10,000 entries per map.
-// Or supply a custom capacity, or any ContextKeyCacheProvider implementation:
+enableContextKeyCache() // Built-in FIFO cache, up to 10,000 entries.
+// Or a different capacity:
 enableContextKeyCache(new ContextKeyCache(50_000))
-// Run simulations; lookups consult the shared cache.
+// Or your own cache: one generic callback, keyed by an opaque string.
+enableContextKeyCache({
+  getOrCompute: (key, compute) => myCache.getOrCompute(key, compute)
+})
+// Run simulations; lookups consult the active cache.
 disableContextKeyCache()
 ```
 
-Enabling again replaces the active cache; disabling detaches it. A custom `ContextKeyCacheProvider`
-is responsible for returning correct results and managing its own memory bounds.
+A `ContextKeyCacheProvider` implements a single method, `getOrCompute(key, compute)`. Keys are
+opaque strings, unique across every lookup iam-simulate caches, so one key-value store is enough.
+The provider owns correctness and memory bounds; its exceptions propagate to callers. Enabling
+again replaces the active cache; disabling detaches it. The cache is shared by every caller of the
+same loaded module copy.
 
 ### IAM string-value comparisons
 

@@ -685,7 +685,7 @@ export async function normalizeSimulationParameters(
   const isSupportedContextKey = (key: string): boolean => {
     const lowerCaseKey = normalizeCaseInsensitive(key)
     return (
-      matcherHasContextKey(allowedMatcher, lowerCaseKey) ||
+      allowedMatcher.has(lowerCaseKey) ||
       (isAssumeRoleWithWebIdentity &&
         lowerCaseKey.split(':')[0].split('/')[0].includes('.') &&
         isOidcConditionKey(lowerCaseKey))
@@ -720,19 +720,4 @@ export async function normalizeSimulationParameters(
     ignoredContextKeys,
     isUnsupportedContextKey
   }
-}
-
-function matcherHasContextKey(
-  matcher: { readonly keys: ReadonlySet<string>; readonly variablePrefixes: readonly string[] },
-  lowerCaseKey: string
-): boolean {
-  if (matcher.keys.has(lowerCaseKey)) {
-    return true
-  }
-  for (const prefix of matcher.variablePrefixes) {
-    if (lowerCaseKey.startsWith(prefix)) {
-      return true
-    }
-  }
-  return false
 }

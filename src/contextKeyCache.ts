@@ -1,41 +1,29 @@
-import type { ConditionKey } from '@actsecurity/iam-data'
-import type { AllowedContextKeysMatcher } from './simulation_engine/contextKeys.js'
-
-/** Key identifying an allowed-context-key matcher lookup for a request shape. */
-export interface AllowedContextKeysCacheKey {
-  readonly service: string
-  readonly action: string
-  readonly resourceTypeKey: string
-  readonly bucketAbacEnabled: boolean
-}
-
 /**
- * Optional cache provider consulted by context-key lookups when caching is enabled.
- * Callers may supply a custom implementation (e.g. LRU, TTL, or externally bounded store)
- * and are responsible for returning correct results and bounding memory.
+ * Cache consulted by context key lookups when caching is enabled.
+ *
+ * Keys are opaque strings chosen by iam-simulate and are unique across all lookups, so a single
+ * key-value store is enough. Implementations own correctness and memory bounds.
  */
 export interface ContextKeyCacheProvider {
-  getOrComputeAllowedContextKeys?(
-    key: AllowedContextKeysCacheKey,
-    compute: () => Promise<AllowedContextKeysMatcher>
-  ): Promise<AllowedContextKeysMatcher>
-  getOrComputeConditionKeyDetails?(
-    normalizedKey: string,
-    compute: () => Promise<ConditionKey | undefined>
-  ): Promise<ConditionKey | undefined>
+  /**
+   * Return the cached value for a key, or compute and retain it when absent.
+   *
+   * @param key - Opaque cache key
+   * @param compute - Computes the value when absent
+   * @returns The cached or computed value
+   */
+  getOrCompute<T>(key: string, compute: () => Promise<T>): Promise<T>
 }
 
 /**
- * Bounded FIFO cache implementation for {@link ContextKeyCacheProvider}.
- * Evicts the oldest inserted entry when capacity is reached and removes rejected
- * promises so transient failures are not pinned.
+ * A bounded FIFO {@link ContextKeyCacheProvider}. Evicts the oldest inserted entry at capacity and
+ * removes rejected lookups so a transient failure is not retained.
  */
 export class ContextKeyCache implements ContextKeyCacheProvider {
-  private readonly allowedMatchers = new Map<string, Promise<AllowedContextKeysMatcher>>()
-  private readonly conditionKeyDetails = new Map<string, Promise<ConditionKey | undefined>>()
+  private readonly entries = new Map<string, Promise<unknown>>()
 
   /**
-   * @param maxEntries - Maximum entries retained per cache map (must be a positive safe integer)
+   * @param maxEntries - Maximum number of entries to retain
    */
   constructor(private readonly maxEntries: number = 10_000) {
     if (!Number.isSafeInteger(maxEntries) || maxEntries <= 0) {
@@ -43,41 +31,21 @@ export class ContextKeyCache implements ContextKeyCacheProvider {
     }
   }
 
-  getOrComputeAllowedContextKeys(
-    key: AllowedContextKeysCacheKey,
-    compute: () => Promise<AllowedContextKeysMatcher>
-  ): Promise<AllowedContextKeysMatcher> {
-    const cacheKey = `${key.service}:${key.action}|${key.resourceTypeKey}|${key.bucketAbacEnabled ? '1' : '0'}`
-    return this.getOrComputeAsync(this.allowedMatchers, cacheKey, compute)
-  }
-
-  getOrComputeConditionKeyDetails(
-    normalizedKey: string,
-    compute: () => Promise<ConditionKey | undefined>
-  ): Promise<ConditionKey | undefined> {
-    return this.getOrComputeAsync(this.conditionKeyDetails, normalizedKey, compute)
-  }
-
-  private getOrComputeAsync<V>(
-    store: Map<string, Promise<V>>,
-    key: string,
-    compute: () => Promise<V>
-  ): Promise<V> {
-    const cached = store.get(key)
+  getOrCompute<T>(key: string, compute: () => Promise<T>): Promise<T> {
+    const cached = this.entries.get(key)
     if (cached !== undefined) {
-      return cached
+      return cached as Promise<T>
     }
+
     const pending = compute()
-    if (store.size >= this.maxEntries) {
-      const oldest = store.keys().next().value
-      if (oldest !== undefined) {
-        store.delete(oldest)
-      }
+    if (this.entries.size >= this.maxEntries) {
+      const oldest = this.entries.keys().next().value!
+      this.entries.delete(oldest)
     }
-    store.set(key, pending)
+    this.entries.set(key, pending)
     pending.catch(() => {
-      if (store.get(key) === pending) {
-        store.delete(key)
+      if (this.entries.get(key) === pending) {
+        this.entries.delete(key)
       }
     })
     return pending
@@ -87,24 +55,35 @@ export class ContextKeyCache implements ContextKeyCacheProvider {
 let activeContextKeyCache: ContextKeyCacheProvider | undefined
 
 /**
- * Enable the optional shared context-key cache for this loaded copy of the module.
- * Off by default. With no argument, creates a fresh built-in {@link ContextKeyCache}
- * holding up to 10,000 entries per map. Re-enabling replaces the active cache.
+ * Enable the shared context key cache for this loaded copy of the module. Off by default.
+ * With no argument, uses a built-in {@link ContextKeyCache} of 10,000 entries. Enabling again
+ * replaces the active cache.
  *
- * @param cache - Optional caller-provided cache implementation
+ * @param cache - Optional caller-provided cache
  */
 export function enableContextKeyCache(
-  cache: ContextKeyCacheProvider = new ContextKeyCache(10_000)
+  cache: ContextKeyCacheProvider = new ContextKeyCache()
 ): void {
   activeContextKeyCache = cache
 }
 
-/** Disable the shared context-key cache and discard its reference. */
+/** Disable the shared context key cache and drop its reference. */
 export function disableContextKeyCache(): void {
   activeContextKeyCache = undefined
 }
 
-/** Returns the active context-key cache provider, or `undefined` when disabled. */
-export function getActiveContextKeyCache(): ContextKeyCacheProvider | undefined {
-  return activeContextKeyCache
+/** Whether a context key cache is currently enabled. */
+export function isContextKeyCacheEnabled(): boolean {
+  return activeContextKeyCache !== undefined
+}
+
+/**
+ * Run a lookup through the active cache, or compute it directly when caching is disabled.
+ *
+ * @param key - Opaque cache key, unique across all lookups
+ * @param compute - Computes the value
+ * @returns The cached or computed value
+ */
+export function withContextKeyCache<T>(key: string, compute: () => Promise<T>): Promise<T> {
+  return activeContextKeyCache ? activeContextKeyCache.getOrCompute(key, compute) : compute()
 }

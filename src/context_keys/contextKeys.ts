@@ -5,7 +5,7 @@ import {
   iamConditionKeysForService,
   iamServiceExists
 } from '@actsecurity/iam-data'
-import { getActiveContextKeyCache } from '../contextKeyCache.js'
+import { withContextKeyCache } from '../contextKeyCache.js'
 import { getGlobalConditionKeyWithOrWithoutPrefix } from '../global_conditions/globalConditionKeys.js'
 import { type ConditionKeyType } from './contextKeyTypes.js'
 
@@ -55,14 +55,12 @@ export async function isActualContextKey(key: string): Promise<boolean> {
  * @returns The details for the context key if it exists. if the key has variables in it it will return the details for the variable key
  */
 async function serviceContextKeyDetails(contextKey: string): Promise<ConditionKey | undefined> {
-  const compute = async (): Promise<ConditionKey | undefined> =>
-    (await findConditionKey(contextKey)) ?? (await placeholderVariableContextKeyDetails(contextKey))
-
-  const cache = getActiveContextKeyCache()
-  if (!cache?.getOrComputeConditionKeyDetails) {
-    return compute()
-  }
-  return cache.getOrComputeConditionKeyDetails(contextKey.toLowerCase(), compute)
+  return withContextKeyCache(
+    `conditionKey:${contextKey.toLowerCase()}`,
+    async () =>
+      (await findConditionKey(contextKey)) ??
+      (await placeholderVariableContextKeyDetails(contextKey))
+  )
 }
 
 /**
