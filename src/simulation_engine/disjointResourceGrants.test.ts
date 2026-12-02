@@ -42,4 +42,48 @@ describe('cross-account resource grant intersection', () => {
     //Then it cannot grant an object without overlapping authorization
     expect(result.overallResult).toEqual('ImplicitlyDenied')
   })
+
+  it('does not authorize disjoint identity and deny-exception prefixes', async () => {
+    //Given a same-account grant entirely outside a bucket policy deny exception
+    const simulation: Simulation = {
+      identityPolicies: [
+        {
+          name: 'identity',
+          policy: {
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Effect: 'Allow',
+                Action: 's3:GetObject',
+                Resource: 'arn:aws:s3:::example-bucket/dev/*'
+              }
+            ]
+          }
+        }
+      ],
+      serviceControlPolicies: [],
+      resourceControlPolicies: [],
+      resourcePolicy: {
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Deny',
+            Principal: '*',
+            Action: 's3:GetObject',
+            NotResource: 'arn:aws:s3:::example-bucket/prod/*'
+          }
+        ]
+      },
+      request: {
+        action: 's3:GetObject',
+        resource: { resource: 'arn:aws:s3:::example-bucket/*', accountId: '111111111111' },
+        principal: 'arn:aws:iam::111111111111:role/Reader',
+        contextVariables: {}
+      }
+    }
+    //When the wildcard query is evaluated
+    const result = await runSimulation(simulation, { simulationMode: 'Discovery' })
+    //Then no object can pass both the grant and the deny
+    expect(result.overallResult).not.toEqual('Allowed')
+  })
 })
