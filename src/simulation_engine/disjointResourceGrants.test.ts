@@ -83,6 +83,50 @@ describe('cross-account resource grant intersection', () => {
     expect(result.overallResult).toEqual('Allowed')
   })
 
+  it('retains a narrow exception within an identity grant', async () => {
+    //Given a grant containing a smaller deny exception
+    const simulation: Simulation = {
+      identityPolicies: [
+        {
+          name: 'identity',
+          policy: {
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Effect: 'Allow',
+                Action: 's3:GetObject',
+                Resource: 'arn:aws:s3:::example-bucket/prod/*'
+              }
+            ]
+          }
+        }
+      ],
+      serviceControlPolicies: [],
+      resourceControlPolicies: [],
+      resourcePolicy: {
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Deny',
+            Principal: '*',
+            Action: 's3:GetObject',
+            NotResource: 'arn:aws:s3:::example-bucket/prod/allowed/*'
+          }
+        ]
+      },
+      request: {
+        action: 's3:GetObject',
+        resource: { resource: 'arn:aws:s3:::example-bucket/*', accountId: '111111111111' },
+        principal: 'arn:aws:iam::111111111111:role/Reader',
+        contextVariables: {}
+      }
+    }
+    //When the bucket is queried
+    const result = await runSimulation(simulation, { simulationMode: 'Discovery' })
+    //Then the exception remains accessible
+    expect(result.overallResult).toEqual('Allowed')
+  })
+
   it('does not authorize disjoint identity and deny-exception prefixes', async () => {
     //Given a same-account grant entirely outside a bucket policy deny exception
     const simulation: Simulation = {
