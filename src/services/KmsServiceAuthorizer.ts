@@ -54,6 +54,7 @@ export class KmsServiceAuthorizer extends DefaultServiceAuthorizer {
       return {
         ...baseResult,
         result: 'ImplicitlyDenied',
+        resourceAllowRequired: undefined,
         // Removing policy guardrails cannot make a service-blocked request succeed.
         blockedBy: undefined,
         conditions: undefined
