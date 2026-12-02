@@ -43,6 +43,46 @@ describe('cross-account resource grant intersection', () => {
     expect(result.overallResult).toEqual('ImplicitlyDenied')
   })
 
+  it('retains a broad identity grant when a deny leaves a reachable prefix', async () => {
+    //Given a broad same-account grant and a deny outside an exception
+    const simulation: Simulation = {
+      identityPolicies: [
+        {
+          name: 'identity',
+          policy: {
+            Version: '2012-10-17',
+            Statement: [
+              { Effect: 'Allow', Action: 's3:GetObject', Resource: 'arn:aws:s3:::example-bucket/*' }
+            ]
+          }
+        }
+      ],
+      serviceControlPolicies: [],
+      resourceControlPolicies: [],
+      resourcePolicy: {
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Deny',
+            Principal: '*',
+            Action: 's3:GetObject',
+            NotResource: 'arn:aws:s3:::example-bucket/prod/*'
+          }
+        ]
+      },
+      request: {
+        action: 's3:GetObject',
+        resource: { resource: 'arn:aws:s3:::example-bucket/*', accountId: '111111111111' },
+        principal: 'arn:aws:iam::111111111111:role/Reader',
+        contextVariables: {}
+      }
+    }
+    //When a wildcard is queried
+    const result = await runSimulation(simulation, { simulationMode: 'Discovery' })
+    //Then the non-denied prod prefix still gives access
+    expect(result.overallResult).toEqual('Allowed')
+  })
+
   it('does not authorize disjoint identity and deny-exception prefixes', async () => {
     //Given a same-account grant entirely outside a bucket policy deny exception
     const simulation: Simulation = {
