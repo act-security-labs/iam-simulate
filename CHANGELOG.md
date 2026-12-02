@@ -1,3 +1,21 @@
+## [0.1.211](https://github.com/act-security-labs/iam-simulate/compare/v0.1.210...v0.1.211) (2026-11-28)
+
+## [0.1.210](https://github.com/act-security-labs/iam-simulate/compare/v0.1.209...v0.1.210) (2026-11-26)
+
+
+### Bug Fixes
+
+* correct OAI S3 guardrail attribution ([#233](https://github.com/act-security-labs/iam-simulate/issues/233)) ([53c4446](https://github.com/act-security-labs/iam-simulate/commit/53c444628be2119dfad604964a08b78760058050))
+
+## [0.1.209](https://github.com/act-security-labs/iam-simulate/compare/v0.1.208...v0.1.209) (2026-11-24)
+
+
+### Bug Fixes
+
+* avoid guardrail attribution for managed KMS aliases ([#232](https://github.com/act-security-labs/iam-simulate/issues/232)) ([08adae9](https://github.com/act-security-labs/iam-simulate/commit/08adae9951ee440cee58eb2de18ee0a08a63f8da))
+
+## [0.1.208](https://github.com/act-security-labs/iam-simulate/compare/v0.1.207...v0.1.208) (2026-11-21)
+
 ## [0.1.207](https://github.com/act-security-labs/iam-simulate/compare/v0.1.206...v0.1.207) (2026-11-14)
 
 
