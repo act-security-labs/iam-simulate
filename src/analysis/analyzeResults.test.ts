@@ -1446,6 +1446,26 @@ const getDenialReasonsTests: {
     expectedResourceResult: 'NotApplicable'
   },
   {
+    name: 'service rule denial for an origin access identity on an action it cannot use, bucket with no bucket policy',
+    simulation: {
+      request: {
+        principal: 'arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity E1EXAMPLE12345',
+        action: 's3:GetBucketPolicy',
+        resource: {
+          resource: 'arn:aws:s3:::example-bucket',
+          accountId: '222222222222'
+        },
+        contextVariables: {}
+      },
+      identityPolicies: [],
+      serviceControlPolicies: [],
+      resourceControlPolicies: []
+    },
+    expected: [],
+    expectedIdentityResult: 'NotApplicable',
+    expectedResourceResult: 'NotApplicable'
+  },
+  {
     name: 'same-account request allowed by identity to a KMS key with no key policy',
     simulation: {
       request: {

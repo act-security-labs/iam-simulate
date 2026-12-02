@@ -45,6 +45,7 @@ export class S3ServiceAuthorizer extends DefaultServiceAuthorizer {
       return {
         ...baseResult,
         result: 'ImplicitlyDenied',
+        resourceAllowRequired: undefined,
         blockedBy: undefined,
         conditions: undefined
       }
