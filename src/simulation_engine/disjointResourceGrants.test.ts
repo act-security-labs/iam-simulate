@@ -43,6 +43,53 @@ describe('cross-account resource grant intersection', () => {
     expect(result.overallResult).toEqual('ImplicitlyDenied')
   })
 
+  it('does not use an inapplicable global deny as a cross-account grant witness', async () => {
+    //Given disjoint grants and a conditional global deny that does not apply
+    const simulation: Simulation = {
+      identityPolicies: [
+        {
+          name: 'identity',
+          policy: {
+            Version: '2012-10-17',
+            Statement: [
+              { Effect: 'Allow', Action: 's3:GetObject', Resource: 'arn:aws:s3:::*/AWSLogs/*' }
+            ]
+          }
+        }
+      ],
+      serviceControlPolicies: [],
+      resourceControlPolicies: [],
+      resourcePolicy: {
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Allow',
+            Principal: '*',
+            Action: 's3:GetObject',
+            Resource: 'arn:aws:s3:::example-bucket/logo.png'
+          },
+          {
+            Effect: 'Deny',
+            Principal: '*',
+            Action: 's3:GetObject',
+            Resource: '*',
+            Condition: { StringEquals: { 'aws:PrincipalAccount': '333333333333' } }
+          }
+        ]
+      },
+      request: {
+        action: 's3:GetObject',
+        resource: { resource: 'arn:aws:s3:::example-bucket/*', accountId: '222222222222' },
+        principal: 'arn:aws:iam::111111111111:role/Reader',
+        contextVariables: { 'aws:PrincipalAccount': '111111111111' }
+      }
+    }
+    //When the wildcard is evaluated
+    const result = await runSimulation(simulation, { simulationMode: 'Discovery' })
+    //Then no common object is granted
+    expect(result.overallResult).not.toEqual('Allowed')
+  })
+
   it('retains a broad identity grant when a deny leaves a reachable prefix', async () => {
     //Given a broad same-account grant and a deny outside an exception
     const simulation: Simulation = {
