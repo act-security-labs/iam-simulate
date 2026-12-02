@@ -90,6 +90,45 @@ describe('cross-account resource grant intersection', () => {
     expect(result.overallResult).not.toEqual('Allowed')
   })
 
+  it('retains a global identity grant when a conditional global deny does not apply', async () => {
+    //Given an unconditional same-account grant and an inapplicable deny
+    const simulation: Simulation = {
+      identityPolicies: [
+        {
+          name: 'identity',
+          policy: {
+            Version: '2012-10-17',
+            Statement: [{ Effect: 'Allow', Action: 's3:GetObject', Resource: '*' }]
+          }
+        }
+      ],
+      serviceControlPolicies: [],
+      resourceControlPolicies: [],
+      resourcePolicy: {
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Effect: 'Deny',
+            Principal: '*',
+            Action: 's3:GetObject',
+            Resource: '*',
+            Condition: { StringEquals: { 'aws:PrincipalAccount': '333333333333' } }
+          }
+        ]
+      },
+      request: {
+        action: 's3:GetObject',
+        resource: { resource: 'arn:aws:s3:::example-bucket/*', accountId: '111111111111' },
+        principal: 'arn:aws:iam::111111111111:role/Reader',
+        contextVariables: { 'aws:PrincipalAccount': '111111111111' }
+      }
+    }
+    //When the bucket wildcard is queried
+    const result = await runSimulation(simulation, { simulationMode: 'Discovery' })
+    //Then the grant-derived wildcard remains usable
+    expect(result.overallResult).toEqual('Allowed')
+  })
+
   it('retains a broad identity grant when a deny leaves a reachable prefix', async () => {
     //Given a broad same-account grant and a deny outside an exception
     const simulation: Simulation = {
