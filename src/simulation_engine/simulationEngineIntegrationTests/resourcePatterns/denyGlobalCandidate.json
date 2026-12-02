@@ -1,0 +1,368 @@
+[
+  {
+    "name": "does not allow a wildcard when identity and resource allows are disjoint",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::*/AWSLogs/*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": "*",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::example-bucket/logo.png"
+          }
+        ]
+      },
+      "request": {
+        "action": "s3:GetObject",
+        "resource": {
+          "resource": "arn:aws:s3:::example-bucket/*",
+          "accountId": "222222222222"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Reader",
+        "contextVariables": {}
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "wildcard",
+      "overallResult": "ImplicitlyDenied",
+      "results": [
+        {
+          "resourceType": "object",
+          "resourcePattern": "arn:aws:s3:::*/AWSLogs/*",
+          "result": "ImplicitlyDenied"
+        },
+        {
+          "resourceType": "object",
+          "resourcePattern": "arn:aws:s3:::example-bucket/logo.png",
+          "result": "ImplicitlyDenied"
+        }
+      ]
+    }
+  },
+  {
+    "name": "does not use an inapplicable global deny as a cross-account grant witness",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::*/AWSLogs/*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": "*",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::example-bucket/logo.png"
+          },
+          {
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:GetObject",
+            "Resource": "*",
+            "Condition": {
+              "StringEquals": {
+                "aws:PrincipalAccount": "333333333333"
+              }
+            }
+          }
+        ]
+      },
+      "request": {
+        "action": "s3:GetObject",
+        "resource": {
+          "resource": "arn:aws:s3:::example-bucket/*",
+          "accountId": "222222222222"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Reader",
+        "contextVariables": {
+          "aws:PrincipalAccount": "111111111111"
+        }
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "wildcard",
+      "overallResult": "ImplicitlyDenied",
+      "results": [
+        {
+          "resourceType": "object",
+          "resourcePattern": "arn:aws:s3:::*/AWSLogs/*",
+          "result": "ImplicitlyDenied"
+        },
+        {
+          "resourceType": "object",
+          "resourcePattern": "arn:aws:s3:::example-bucket/logo.png",
+          "result": "ImplicitlyDenied"
+        }
+      ]
+    }
+  },
+  {
+    "name": "retains a global identity grant when a conditional global deny does not apply",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:GetObject",
+            "Resource": "*",
+            "Condition": {
+              "StringEquals": {
+                "aws:PrincipalAccount": "333333333333"
+              }
+            }
+          }
+        ]
+      },
+      "request": {
+        "action": "s3:GetObject",
+        "resource": {
+          "resource": "arn:aws:s3:::example-bucket/*",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Reader",
+        "contextVariables": {
+          "aws:PrincipalAccount": "111111111111"
+        }
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "wildcard",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "resourceType": "object",
+          "resourcePattern": "*",
+          "result": "Allowed"
+        }
+      ]
+    }
+  },
+  {
+    "name": "retains a broad identity grant when a deny leaves a reachable prefix",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::example-bucket/*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:GetObject",
+            "NotResource": "arn:aws:s3:::example-bucket/prod/*"
+          }
+        ]
+      },
+      "request": {
+        "action": "s3:GetObject",
+        "resource": {
+          "resource": "arn:aws:s3:::example-bucket/*",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Reader",
+        "contextVariables": {}
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "wildcard",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "resourceType": "object",
+          "resourcePattern": "arn:aws:s3:::example-bucket/*",
+          "result": "Allowed"
+        }
+      ]
+    }
+  },
+  {
+    "name": "retains a narrow exception within an identity grant",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::example-bucket/prod/*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:GetObject",
+            "NotResource": "arn:aws:s3:::example-bucket/prod/allowed/*"
+          }
+        ]
+      },
+      "request": {
+        "action": "s3:GetObject",
+        "resource": {
+          "resource": "arn:aws:s3:::example-bucket/*",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Reader",
+        "contextVariables": {}
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "wildcard",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "resourceType": "object",
+          "resourcePattern": "arn:aws:s3:::example-bucket/prod/*",
+          "result": "Allowed"
+        }
+      ]
+    }
+  },
+  {
+    "name": "does not authorize disjoint identity and deny-exception prefixes",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": "arn:aws:s3:::example-bucket/dev/*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Deny",
+            "Principal": "*",
+            "Action": "s3:GetObject",
+            "NotResource": "arn:aws:s3:::example-bucket/prod/*"
+          }
+        ]
+      },
+      "request": {
+        "action": "s3:GetObject",
+        "resource": {
+          "resource": "arn:aws:s3:::example-bucket/*",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Reader",
+        "contextVariables": {}
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "wildcard",
+      "overallResult": "ExplicitlyDenied",
+      "results": [
+        {
+          "resourceType": "object",
+          "resourcePattern": "arn:aws:s3:::example-bucket/dev/*",
+          "result": "ExplicitlyDenied"
+        }
+      ]
+    }
+  }
+]
