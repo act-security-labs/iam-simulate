@@ -1,3 +1,10 @@
+## [0.1.212](https://github.com/act-security-labs/iam-simulate/compare/v0.1.211...v0.1.212) (2026-12-02)
+
+
+### Features
+
+* report a missing resource policy as a NotApplicable resource denial ([#227](https://github.com/act-security-labs/iam-simulate/issues/227)) ([8e1525c](https://github.com/act-security-labs/iam-simulate/commit/8e1525cb5de1887cb5505743cb1b681efa0b4357)), closes [#233](https://github.com/act-security-labs/iam-simulate/issues/233)
+
 ## [0.1.211](https://github.com/act-security-labs/iam-simulate/compare/v0.1.210...v0.1.211) (2026-11-28)
 
 ## [0.1.210](https://github.com/act-security-labs/iam-simulate/compare/v0.1.209...v0.1.210) (2026-11-26)
