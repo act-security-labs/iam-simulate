@@ -1,3 +1,10 @@
+## [0.1.213](https://github.com/act-security-labs/iam-simulate/compare/v0.1.212...v0.1.213) (2026-12-03)
+
+
+### Bug Fixes
+
+* scope deny-derived wildcard candidates ([#238](https://github.com/act-security-labs/iam-simulate/issues/238)) ([a2060f2](https://github.com/act-security-labs/iam-simulate/commit/a2060f28bda60ee8296e80cdd76952582bd9da37))
+
 ## [0.1.212](https://github.com/act-security-labs/iam-simulate/compare/v0.1.211...v0.1.212) (2026-12-02)
 
 
