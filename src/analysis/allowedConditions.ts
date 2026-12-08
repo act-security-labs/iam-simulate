@@ -350,15 +350,6 @@ function sessionNameExpression(
   }
 
   const explains = principalExplains(statement)
-  if (
-    explains.some(
-      (explain) =>
-        explain.matches === 'Match' &&
-        sessionNameFromAssumedRoleArn(explain.principal) === undefined
-    )
-  ) {
-    return undefined
-  }
   const names = explains
     .filter((explain) => explain.matches === 'Match')
     .map((explain) => sessionNameFromAssumedRoleArn(explain.principal))
