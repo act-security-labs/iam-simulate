@@ -180,13 +180,15 @@ export function endpointPolicyExpression(
  *
  * @param statements the matching resource-policy allow statements
  * @param includeSessionName whether inferred role-session-name requirements apply to these paths
+ * @param absorbDirectRole whether a direct role match absorbs session alternatives on a cross-account path
  * @returns an expression for the resource-policy allow paths
  */
 export function resourceAllowStatementsExpression(
   statements: StatementAnalysis[],
-  includeSessionName = true
+  includeSessionName = true,
+  absorbDirectRole = false
 ): AllowedConditionExpression {
-  return allowStatementsExpression(statements, 'resource', includeSessionName)
+  return allowStatementsExpression(statements, 'resource', includeSessionName, absorbDirectRole)
 }
 
 export function allDenyEscapeExpressions(input: {
@@ -225,19 +227,28 @@ function identityAllowExpression(
  * @param statements the matching allow statement analyses
  * @param policyType the policy family containing the statements
  * @param includeSessionName whether inferred role-session-name requirements apply to these paths
+ * @param absorbDirectRole whether a direct role match absorbs session alternatives
  * @returns the combined expression for the allow statements
  */
 function allowStatementsExpression(
   statements: StatementAnalysis[],
   policyType: AllowedConditionSource['policyType'],
-  includeSessionName = true
+  includeSessionName = true,
+  absorbDirectRole = false
 ): AllowedConditionExpression {
   if (statements.length === 0) {
     return never('noApplicableAllow')
   }
   return or(
     statements.map((statement) =>
-      statementConditionExpression(statement, policyType, false, undefined, includeSessionName)
+      statementConditionExpression(
+        statement,
+        policyType,
+        false,
+        undefined,
+        includeSessionName,
+        absorbDirectRole
+      )
     )
   )
 }
@@ -287,6 +298,7 @@ function denyStatementsThatNeedEscapes(
  * @param inverted whether IAM condition leaves should be inverted
  * @param orgIdentifier the organization identifier for a control-policy statement
  * @param includeSessionName whether to include an inferred role-session-name requirement
+ * @param absorbDirectRole whether a direct role match absorbs session alternatives
  * @returns the expression for the statement's ignored requirements
  */
 function statementConditionExpression(
@@ -294,7 +306,8 @@ function statementConditionExpression(
   policyType: AllowedConditionSource['policyType'],
   inverted: boolean,
   orgIdentifier?: string,
-  includeSessionName = true
+  includeSessionName = true,
+  absorbDirectRole = false
 ): AllowedConditionExpression {
   const source = sourceForStatement(statement, policyType, orgIdentifier)
   const conditions = statement.ignoredConditions ?? []
@@ -302,7 +315,7 @@ function statementConditionExpression(
     conditionLeaf(condition, source, inverted)
   )
   const sessionExpression = includeSessionName
-    ? sessionNameExpression(statement, source)
+    ? sessionNameExpression(statement, source, absorbDirectRole)
     : undefined
   if (sessionExpression) {
     conditionExpressions.push(sessionExpression)
@@ -341,15 +354,27 @@ function conditionLeaf(
   }
 }
 
+/** Convert matched session principals to a requirement, preserving distinct boundary-bypass paths. */
 function sessionNameExpression(
   statement: StatementAnalysis,
-  source: AllowedConditionSource
+  source: AllowedConditionSource,
+  absorbDirectRole: boolean
 ): AllowedSessionNameCondition | undefined {
   if (!statement.ignoredRoleSessionName) {
     return undefined
   }
 
   const explains = principalExplains(statement)
+  if (
+    absorbDirectRole &&
+    explains.some(
+      (explain) =>
+        explain.matches === 'Match' &&
+        sessionNameFromAssumedRoleArn(explain.principal) === undefined
+    )
+  ) {
+    return undefined
+  }
   const names = explains
     .filter((explain) => explain.matches === 'Match')
     .map((explain) => sessionNameFromAssumedRoleArn(explain.principal))

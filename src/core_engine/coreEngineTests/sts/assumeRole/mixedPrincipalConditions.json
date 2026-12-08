@@ -136,22 +136,7 @@
         }
       ]
     },
-    "expected": {
-      "response": "Allowed",
-      "ignoredRoleSessionName": true,
-      "conditions": {
-        "conditionType": "sessionName",
-        "sessionName": ["b"],
-        "sources": [
-          {
-            "policyType": "resource",
-            "effect": "Allow",
-            "policyIdentifier": "ResourcePolicy",
-            "statementIndex": 1
-          }
-        ]
-      }
-    }
+    "expected": { "response": "Allowed", "ignoredRoleSessionName": true }
   },
   {
     "name": "mixed account and assumed-role session principals preserve the unconditional trust path",

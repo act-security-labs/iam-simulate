@@ -784,7 +784,9 @@ export class DefaultServiceAuthorizer implements ServiceAuthorizer {
 
     return or([
       resourceAllowStatementsExpression(
-        this.directResourceAllowStatements(request.resourceAnalysis)
+        this.directResourceAllowStatements(request.resourceAnalysis),
+        true,
+        true
       ),
       this.explicitAccountTrustExpression(trustedAccount)
     ])
