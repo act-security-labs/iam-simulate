@@ -349,7 +349,18 @@ function sessionNameExpression(
     return undefined
   }
 
-  const names = principalExplains(statement)
+  const explains = principalExplains(statement)
+  if (
+    explains.some(
+      (explain) =>
+        explain.matches === 'Match' &&
+        sessionNameFromAssumedRoleArn(explain.principal) === undefined
+    )
+  ) {
+    return undefined
+  }
+  const names = explains
+    .filter((explain) => explain.matches === 'Match')
     .map((explain) => sessionNameFromAssumedRoleArn(explain.principal))
     .filter((name): name is string => name !== undefined)
 
@@ -364,7 +375,7 @@ function sessionNameExpression(
   }
 }
 
-function principalExplains(statement: StatementAnalysis): { principal: string }[] {
+function principalExplains(statement: StatementAnalysis): { principal: string; matches: string }[] {
   const principals = statement.explain.principals ?? statement.explain.notPrincipals
   if (!principals) {
     return []

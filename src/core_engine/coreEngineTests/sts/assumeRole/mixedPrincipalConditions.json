@@ -1,5 +1,93 @@
 [
   {
+    "name": "only matched session principals contribute session names",
+    "request": {
+      "action": "sts:AssumeRole",
+      "resource": {
+        "resource": "arn:aws:iam::111111111111:role/TargetRole",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::222222222222:role/Caller",
+      "context": {}
+    },
+    "simulation": { "mode": "Discovery" },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [{ "Effect": "Allow", "Action": "sts:AssumeRole", "Resource": "*" }]
+      }
+    ],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:sts::111111111111:assumed-role/Other/a",
+              "arn:aws:sts::222222222222:assumed-role/Caller/b",
+              "arn:aws:sts::111111111111:assumed-role/Other/c"
+            ]
+          },
+          "Action": "sts:AssumeRole"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true,
+      "conditions": {
+        "conditionType": "sessionName",
+        "sessionName": ["b"],
+        "sources": [
+          {
+            "policyType": "resource",
+            "effect": "Allow",
+            "policyIdentifier": "ResourcePolicy",
+            "statementIndex": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "cross-account role principal absorbs named sessions including unrelated roles",
+    "request": {
+      "action": "sts:AssumeRole",
+      "resource": {
+        "resource": "arn:aws:iam::111111111111:role/TargetRole",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::222222222222:role/Caller",
+      "context": {}
+    },
+    "simulation": { "mode": "Discovery" },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [{ "Effect": "Allow", "Action": "sts:AssumeRole", "Resource": "*" }]
+      }
+    ],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:sts::111111111111:assumed-role/Other/a",
+              "arn:aws:sts::222222222222:assumed-role/Caller/b",
+              "arn:aws:iam::222222222222:role/Caller",
+              "arn:aws:sts::111111111111:assumed-role/Other/c"
+            ]
+          },
+          "Action": "sts:AssumeRole"
+        }
+      ]
+    },
+    "expected": { "response": "Allowed", "ignoredRoleSessionName": true }
+  },
+  {
     "name": "mixed account and assumed-role session principals preserve the unconditional trust path",
     "request": {
       "action": "sts:AssumeRole",
