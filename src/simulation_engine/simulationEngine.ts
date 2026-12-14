@@ -25,8 +25,7 @@ import { isConditionKeyArray } from '../context_keys/contextKeyTypes.js'
 import {
   isOidcConditionKey,
   normalizeContextKeyCase,
-  typeForContextKey,
-  variableIndexInContextKey
+  typeForContextKey
 } from '../context_keys/contextKeys.js'
 import { DiscoveryContextKeyConstraints } from '../context_keys/discoveryContextKeyConstraints.js'
 import {
@@ -39,7 +38,7 @@ import {
 import { type EvaluationResult, type RequestAnalysis } from '../evaluate.js'
 import { AwsRequestImpl } from '../request/request.js'
 import { RequestContextImpl } from '../requestContext.js'
-import { allowedContextKeysForRequest } from './contextKeys.js'
+import { allowedContextKeysMatcherForRequest } from './contextKeys.js'
 import { calculateOverallResult } from './overallResult.js'
 import { getMatchingResourceStringsForPolicies } from './policyResources.js'
 import { expandShortArn } from '../util/resourceStrings.js'
@@ -676,20 +675,20 @@ export async function normalizeSimulationParameters(
 }> {
   const [service, action] = simulation.request.action.split(':')
   const resourceArn = simulation.request.resource.resource
-  const contextVariablesForAction = new Set(
-    await allowedContextKeysForRequest(
-      service,
-      action,
-      resourceArn,
-      simulation.additionalSettings?.s3?.bucketAbacEnabled === true,
-      suggestedResourceType
-    )
+  const allowedMatcher = await allowedContextKeysMatcherForRequest(
+    service,
+    action,
+    resourceArn,
+    simulation.additionalSettings?.s3?.bucketAbacEnabled === true,
+    suggestedResourceType
   )
+  const isAssumeRoleWithWebIdentity =
+    simulation.request.action.toLowerCase() === 'sts:assumerolewithwebidentity'
   const isSupportedContextKey = (key: string): boolean => {
     const lowerCaseKey = normalizeCaseInsensitive(key)
     return (
-      setHasContextKey(contextVariablesForAction, lowerCaseKey) ||
-      (simulation.request.action.toLowerCase() === 'sts:assumerolewithwebidentity' &&
+      allowedMatcher.has(lowerCaseKey) ||
+      (isAssumeRoleWithWebIdentity &&
         lowerCaseKey.split(':')[0].split('/')[0].includes('.') &&
         isOidcConditionKey(lowerCaseKey))
     )
@@ -723,38 +722,4 @@ export async function normalizeSimulationParameters(
     ignoredContextKeys,
     isUnsupportedContextKey
   }
-}
-
-/**
- * Checks whether a set of allowed context keys contains a context key, directly or
- * through a key with a variable.
- *
- * @param contextVariables The set of lower case context keys to check against.
- * @param lowerCaseKey The lower case key to check for.
- * @returns True if the set contains the key, false otherwise.
- */
-function setHasContextKey(contextVariables: Set<string>, lowerCaseKey: string): boolean {
-  return (
-    contextVariables.has(lowerCaseKey) || listHasVariableKeyMatch(lowerCaseKey, contextVariables)
-  )
-}
-
-/**
- * Evaluates a context key with a variable such as `aws:PrincipalTag/Foo` or
- * `kms:EncryptionContext:Foo` to see if it matches any of the context variables in the
- * allowed variables set.
- *
- * @param lowerCaseKey The lower case key to check for a match.
- * @param contextVariables The set of context variables to check against.
- * @returns True if the key has a variable match, false otherwise.
- */
-function listHasVariableKeyMatch(lowerCaseKey: string, contextVariables: Set<string>): boolean {
-  for (const variable of contextVariables) {
-    const variableIndex = variableIndexInContextKey(variable)
-    if (variableIndex !== -1 && lowerCaseKey.startsWith(variable.slice(0, variableIndex))) {
-      return true
-    }
-  }
-
-  return false
 }
