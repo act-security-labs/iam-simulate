@@ -1,3 +1,10 @@
+## [0.1.216](https://github.com/act-security-labs/iam-simulate/compare/v0.1.215...v0.1.216) (2026-12-16)
+
+
+### Bug Fixes
+
+* classify resource tag context support ([#241](https://github.com/act-security-labs/iam-simulate/issues/241)) ([6f29dee](https://github.com/act-security-labs/iam-simulate/commit/6f29dee03fc2dcf71cf7ef9a879b744314f142b4))
+
 ## [0.1.215](https://github.com/act-security-labs/iam-simulate/compare/v0.1.214...v0.1.215) (2026-12-12)
 
 ## [0.1.214](https://github.com/act-security-labs/iam-simulate/compare/v0.1.213...v0.1.214) (2026-12-05)
