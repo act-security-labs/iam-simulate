@@ -1,6 +1,7 @@
 import { iamActionDetails } from '@actsecurity/iam-data'
 import { type Resource } from '@actsecurity/iam-policy'
 import { type AwsRequest } from './request/request.js'
+import { normalizeCaseInsensitive } from '@actsecurity/iam-utils'
 
 const matchesNothing = new RegExp('a^')
 
@@ -418,7 +419,7 @@ export async function isWildcardOnlyAction(service: string, action: string): Pro
  * @returns the lowercased strings
  */
 export function lowerCaseAll(strings: string[]): string[] {
-  return strings.map((s) => s.toLowerCase())
+  return strings.map((s) => normalizeCaseInsensitive(s))
 }
 
 /**
