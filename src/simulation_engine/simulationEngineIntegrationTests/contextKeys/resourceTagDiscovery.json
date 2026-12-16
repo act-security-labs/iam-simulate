@@ -1,0 +1,423 @@
+[
+  {
+    "name": "s3:ListAllMyBuckets impossible tag denies conditional allow",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "tag-policy",
+          "policy": {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:ListAllMyBuckets",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "aws:ResourceTag/exempt": "yes"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "s3:ListAllMyBuckets",
+        "resource": {
+          "resource": "*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Example",
+        "contextVariables": {}
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "ImplicitlyDenied",
+      "results": [{}]
+    }
+  },
+  {
+    "name": "kms:ListKeys impossible tag denies conditional allow",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "tag-policy",
+          "policy": {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:ListKeys",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "aws:ResourceTag/exempt": "yes"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:ListKeys",
+        "resource": {
+          "resource": "*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Example",
+        "contextVariables": {}
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "ImplicitlyDenied",
+      "results": [{}]
+    }
+  },
+  {
+    "name": "CreateKey possible tag leaves conditional allow",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "tag-policy",
+          "policy": {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:CreateKey",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "aws:ResourceTag/exempt": "yes"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:CreateKey",
+        "resource": {
+          "resource": "*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Example",
+        "contextVariables": {}
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "conditions": {
+            "conditionType": "condition",
+            "op": "StringEquals",
+            "key": "aws:ResourceTag/exempt",
+            "values": ["yes"],
+            "sources": [
+              {
+                "policyType": "identity",
+                "effect": "Allow",
+                "policyIdentifier": "tag-policy",
+                "statementIndex": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ListKeys impossible tag enforces deny",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "tag-policy",
+          "policy": {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:ListKeys",
+                "Resource": "*"
+              },
+              {
+                "Effect": "Deny",
+                "Action": "kms:ListKeys",
+                "Resource": "*",
+                "Condition": {
+                  "StringNotEquals": {
+                    "aws:ResourceTag/exempt": "yes"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:ListKeys",
+        "resource": {
+          "resource": "*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Example",
+        "contextVariables": {}
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "ExplicitlyDenied",
+      "results": [{}]
+    }
+  },
+  {
+    "name": "explicit unknown overrides impossible tag",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "tag-policy",
+          "policy": {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:ListKeys",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "aws:ResourceTag/exempt": "yes"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:ListKeys",
+        "resource": {
+          "resource": "*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Example",
+        "contextVariables": {}
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery",
+      "discoveryContextKeyConstraints": [
+        {
+          "keyName": "aws:ResourceTag/exempt",
+          "presenceIsKnown": false,
+          "valueIsKnown": false
+        }
+      ]
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "conditions": {
+            "conditionType": "condition",
+            "op": "StringEquals",
+            "key": "aws:ResourceTag/exempt",
+            "values": ["yes"],
+            "sources": [
+              {
+                "policyType": "identity",
+                "effect": "Allow",
+                "policyIdentifier": "tag-policy",
+                "statementIndex": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ListKeys supplied impossible tag ignored",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "tag-policy",
+          "policy": {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:ListKeys",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "aws:ResourceTag/exempt": "yes"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:ListKeys",
+        "resource": {
+          "resource": "*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Example",
+        "contextVariables": {
+          "aws:ResourceTag/exempt": "yes"
+        }
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "ImplicitlyDenied",
+      "results": [{}]
+    }
+  },
+  {
+    "name": "S3 object metadata permits unknown tag",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "tag-policy",
+          "policy": {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "aws:ResourceTag/exempt": "yes"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "s3:GetObject",
+        "resource": {
+          "resource": "arn:aws:s3:::example-bucket/object",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Example",
+        "contextVariables": {}
+      },
+      "additionalSettings": {
+        "s3": {
+          "bucketAbacEnabled": true
+        }
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "conditions": {
+            "conditionType": "condition",
+            "op": "StringEquals",
+            "key": "aws:ResourceTag/exempt",
+            "values": ["yes"],
+            "sources": [
+              {
+                "policyType": "identity",
+                "effect": "Allow",
+                "policyIdentifier": "tag-policy",
+                "statementIndex": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "S3 object supplied tag satisfies allow",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "tag-policy",
+          "policy": {
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "s3:GetObject",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "aws:ResourceTag/exempt": "yes"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "s3:GetObject",
+        "resource": {
+          "resource": "arn:aws:s3:::example-bucket/object",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Example",
+        "contextVariables": {
+          "aws:ResourceTag/exempt": "yes"
+        }
+      },
+      "additionalSettings": {
+        "s3": {
+          "bucketAbacEnabled": true
+        }
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [{}]
+    }
+  }
+]

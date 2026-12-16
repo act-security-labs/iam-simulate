@@ -22,6 +22,52 @@ function simulationFor(
 }
 
 describe('request context key support', () => {
+  it.each(['s3:ListAllMyBuckets', 'kms:ListKeys'])(
+    'treats resource tags as unsupported for %s',
+    async (action) => {
+      //Given a wildcard-only action and a supplied resource tag
+      const key = 'aws:ResourceTag/exempt'
+      const simulation = simulationFor(action, '*', { [key]: 'yes' })
+
+      //When checking request support
+      const result = await normalizeSimulationParameters(simulation, undefined)
+
+      //Then the tag cannot be present
+      expect(result.isUnsupportedContextKey(key)).toBe(true)
+      expect(result.validContextValues).toEqual({})
+      expect(result.ignoredContextKeys).toContain(key)
+    }
+  )
+
+  it('accepts resource tags declared by a KMS key resource type', async () => {
+    //Given a concrete KMS key and a supplied tag
+    const key = 'aws:ResourceTag/team'
+    const simulation = simulationFor(
+      'kms:DescribeKey',
+      'arn:aws:kms:us-east-1:123456789012:key/12345678-1234-1234-1234-123456789012',
+      { [key]: 'blue' }
+    )
+    //When checking support
+    const result = await normalizeSimulationParameters(simulation, undefined)
+    //Then the resource-type metadata permits the tag
+    expect(result.isUnsupportedContextKey(key)).toBe(false)
+    expect(result.validContextValues).toEqual({ [key]: 'blue' })
+  })
+
+  it('accepts explicitly supported resource tags for kms:CreateKey', async () => {
+    //Given a wildcard-only action that explicitly supports resource tags
+    const key = 'aws:ResourceTag/exempt'
+    const simulation = simulationFor('kms:CreateKey', '*', { [key]: 'yes' })
+
+    //When checking request support
+    const result = await normalizeSimulationParameters(simulation, undefined)
+
+    //Then the supplied tag remains supported
+    expect(result.isUnsupportedContextKey(key)).toBe(false)
+    expect(result.validContextValues).toEqual({ [key]: 'yes' })
+    expect(result.ignoredContextKeys).toEqual([])
+  })
+
   it.each([true, false, undefined])(
     'uses the same S3 tag decision when ABAC is %s',
     async (enabled) => {

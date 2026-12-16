@@ -3,6 +3,7 @@ import {
   iamActionDetails,
   type ResourceType
 } from '@actsecurity/iam-data'
+import { equalsIgnoreCase } from '@actsecurity/iam-utils'
 import { isS3BucketOrObjectArn, isWildcardOnlyAction, lowerCaseAll } from '../util.js'
 import { getResourceTypesForAction } from './resourceTypes.js'
 
@@ -67,7 +68,11 @@ export async function allowedContextKeysForRequest(
 let lowerCaseConditionKeys: string[] | undefined
 function lowerCaseGlobalConditionKeys(): string[] {
   if (!lowerCaseConditionKeys) {
-    lowerCaseConditionKeys = getAllGlobalConditionKeys().map((k) => k.toLowerCase())
+    // Resource tags are global keys, but are available only where action or resource metadata says so.
+    const resourceTagPrefix = 'aws:ResourceTag/'
+    lowerCaseConditionKeys = getAllGlobalConditionKeys()
+      .filter((key) => !equalsIgnoreCase(key.slice(0, resourceTagPrefix.length), resourceTagPrefix))
+      .map((key) => key.toLowerCase())
   }
   return lowerCaseConditionKeys
 }
