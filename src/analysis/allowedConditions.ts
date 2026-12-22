@@ -1,4 +1,4 @@
-import { equalsIgnoreCase } from '@actsecurity/iam-utils'
+import { equalsIgnoreCase, isIamRoleArn } from '@actsecurity/iam-utils'
 import { type Condition } from '@actsecurity/iam-policy'
 import {
   type AllowedConditionExpression,
@@ -363,9 +363,7 @@ function sessionNameExpression(
   if (
     !sessionArnsRequired &&
     explains.some(
-      (explain) =>
-        explain.matches === 'Match' &&
-        sessionNameFromAssumedRoleArn(explain.principal) === undefined
+      (explain) => explain.matches === 'Match' && isIamRoleArn(explain.principal)
     )
   ) {
     return undefined
