@@ -434,7 +434,11 @@ export class DefaultServiceAuthorizer implements ServiceAuthorizer {
         return { result: 'ImplicitlyDenied', conditions: coreConditions }
       }
 
-      return { conditions: resourceAllowStatementsExpression(bypassStatements) }
+      return {
+        conditions: resourceAllowStatementsExpression(bypassStatements, {
+          sessionArnsRequired: true
+        })
+      }
     }
 
     return { conditions: coreConditions }
@@ -618,7 +622,9 @@ export class DefaultServiceAuthorizer implements ServiceAuthorizer {
     if (trustedAccount.trustType !== 'Explicit') {
       return { conditionType: 'never', reason: 'noApplicableAllow' }
     }
-    return resourceAllowStatementsExpression(trustedAccount.statements, false)
+    return resourceAllowStatementsExpression(trustedAccount.statements, {
+      includeSessionName: false
+    })
   }
 
   /**
@@ -784,9 +790,7 @@ export class DefaultServiceAuthorizer implements ServiceAuthorizer {
 
     return or([
       resourceAllowStatementsExpression(
-        this.directResourceAllowStatements(request.resourceAnalysis),
-        true,
-        true
+        this.directResourceAllowStatements(request.resourceAnalysis)
       ),
       this.explicitAccountTrustExpression(trustedAccount)
     ])

@@ -64,6 +64,52 @@
     }
   },
   {
+    "name": "same-account role absorbs session when no permission boundary escape is needed",
+    "request": {
+      "action": "sts:AssumeRole",
+      "resource": {
+        "resource": "arn:aws:iam::111111111111:role/TargetRole",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::111111111111:role/Caller",
+      "context": {}
+    },
+    "simulation": {
+      "mode": "Discovery"
+    },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "sts:AssumeRole",
+            "Resource": "*"
+          }
+        ]
+      }
+    ],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:iam::111111111111:role/Caller",
+              "arn:aws:sts::111111111111:assumed-role/Caller/named"
+            ]
+          },
+          "Action": "sts:AssumeRole"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true
+    }
+  },
+  {
     "name": "only matched session principals contribute session names",
     "request": {
       "action": "sts:AssumeRole",
