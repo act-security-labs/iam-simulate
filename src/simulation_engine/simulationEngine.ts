@@ -28,7 +28,10 @@ import {
   typeForContextKey,
   variableIndexInContextKey
 } from '../context_keys/contextKeys.js'
-import { DiscoveryContextKeyConstraints } from '../context_keys/discoveryContextKeyConstraints.js'
+import {
+  type DiscoveryContextKeyConstraint,
+  DiscoveryContextKeyConstraints
+} from '../context_keys/discoveryContextKeyConstraints.js'
 import {
   authorize,
   type ControlPolicies,
@@ -39,6 +42,7 @@ import {
 import { type EvaluationResult, type RequestAnalysis } from '../evaluate.js'
 import { AwsRequestImpl } from '../request/request.js'
 import { RequestContextImpl } from '../requestContext.js'
+import { authorizedResourcesForRequest } from '../services/authorizedResources.js'
 import { allowedContextKeysForRequest } from './contextKeys.js'
 import { calculateOverallResult } from './overallResult.js'
 import { getMatchingResourceStringsForPolicies } from './policyResources.js'
@@ -488,10 +492,13 @@ export async function runSimulation(
 
   // For each resource type, find the resource patterns, for each pattern, run a simulation
 
-  const constraintsForRequest = (isUnsupportedContextKey: (key: string) => boolean) =>
+  const constraintsForRequest = (
+    isUnsupportedContextKey: (key: string) => boolean,
+    additionalConstraints: DiscoveryContextKeyConstraint[] = []
+  ) =>
     simulationMode === 'Discovery'
       ? new DiscoveryContextKeyConstraints(
-          simulationOptions.discoveryContextKeyConstraints || [],
+          [...(simulationOptions.discoveryContextKeyConstraints || []), ...additionalConstraints],
           isUnsupportedContextKey
         )
       : new DiscoveryContextKeyConstraints([])
@@ -499,7 +506,8 @@ export async function runSimulation(
   const curriedAuthorize = (
     curriedResourceString: string,
     curriedContextValues: Record<string, string | string[]>,
-    discoveryContextKeyConstraints: DiscoveryContextKeyConstraints
+    discoveryContextKeyConstraints: DiscoveryContextKeyConstraints,
+    includeResourcePolicy = true
   ) =>
     authorize({
       request: new AwsRequestImpl(
@@ -517,7 +525,7 @@ export async function runSimulation(
       identityPolicies,
       serviceControlPolicies,
       resourceControlPolicies,
-      resourcePolicy,
+      resourcePolicy: includeResourcePolicy ? resourcePolicy : undefined,
       permissionBoundaries,
       vpcEndpointPolicies,
       simulationParameters: {
@@ -530,6 +538,69 @@ export async function runSimulation(
         }
       }
     })
+
+  const authorizedResources = simulationOptions.expandAuthorizedResources
+    ? authorizedResourcesForRequest(simulation.request.action, resourceArn)
+    : []
+  if (authorizedResources.length > 0) {
+    const [resourceType] = resourceTypes!
+    const requestContext = withoutResourceTags(simulation.request.contextVariables)
+    const parametersByContext = new Map<string, AuthorizedResourceParameters>()
+
+    const parametersFor = async (
+      resourceContext: Record<string, string | string[]>
+    ): Promise<AuthorizedResourceParameters> => {
+      const contextId = JSON.stringify(resourceContext)
+      const existing = parametersByContext.get(contextId)
+      if (existing) {
+        return existing
+      }
+      const { isUnsupportedContextKey, ...normalized } = await normalizeSimulationParameters(
+        {
+          ...simulation,
+          request: {
+            ...simulation.request,
+            contextVariables: { ...requestContext, ...resourceContext }
+          }
+        },
+        resourceType
+      )
+      const parameters = {
+        ...normalized,
+        constraints: constraintsForRequest(isUnsupportedContextKey, [
+          resourceTagsAreKnown,
+          ...Object.keys(resourceContext).map(knownContextKey)
+        ])
+      }
+      parametersByContext.set(contextId, parameters)
+      return parameters
+    }
+
+    const results: WildcardSimulationResourceResult[] = []
+    for (const { resourceArn: authorizedArn, contextVariables } of authorizedResources) {
+      const { validContextValues, ignoredContextKeys, constraints } = await parametersFor({
+        ...simulationOptions.authorizedResourceContext?.[authorizedArn],
+        ...contextVariables
+      })
+      // The resource policy belongs to the accessed resource, not to the authorized one.
+      const analysis = curriedAuthorize(authorizedArn, validContextValues, constraints, false)
+      results.push({
+        analysis,
+        ignoredContextKeys,
+        resourceType: resourceType.key,
+        resourcePattern: authorizedArn
+      })
+      if (isUnconditionallyAllowed(analysis)) {
+        break
+      }
+    }
+
+    return {
+      resultType: 'wildcard',
+      overallResult: calculateOverallResult(results),
+      results: decisiveResults(results)
+    }
+  }
 
   const identityPoliciesThatGrantAccess: (PolicyWithName | undefined)[] = [...identityPolicies]
   const resourcePoliciesThatGrantAccess: (PolicyWithName | undefined)[] = [resourcePolicy]
@@ -664,6 +735,88 @@ export async function runSimulation(
     overallResult,
     results: simulationResults
   }
+}
+
+/**
+ * The normalized context and Discovery constraints of a request on an authorized resource.
+ */
+interface AuthorizedResourceParameters {
+  validContextValues: Record<string, string | string[]>
+  ignoredContextKeys: string[]
+  constraints: DiscoveryContextKeyConstraints
+}
+
+const resourceTagKeyPattern = /^[^:]+:resourcetag\//i
+
+const resourceTagsAreKnown = knownContextKey('/^[^:]+:resourcetag/.*/')
+
+/**
+ * Create a Discovery constraint for a key whose presence and value are authoritative.
+ *
+ * @param keyName the context key name or pattern
+ * @returns the constraint
+ */
+function knownContextKey(keyName: string): DiscoveryContextKeyConstraint {
+  return { keyName, presenceIsKnown: true, valueIsKnown: true }
+}
+
+/**
+ * Remove the tags of the accessed resource from the request context.
+ *
+ * @param contextVariables the request context
+ * @returns the context without resource tag keys
+ */
+function withoutResourceTags(
+  contextVariables: Record<string, string | string[]>
+): Record<string, string | string[]> {
+  return Object.fromEntries(
+    Object.entries(contextVariables).filter(([key]) => !resourceTagKeyPattern.test(key))
+  )
+}
+
+/**
+ * Check whether a request is allowed without any open condition.
+ *
+ * @param analysis the analysis to check
+ * @returns true when the request is allowed and has no conditions
+ */
+function isUnconditionallyAllowed({ result, conditions }: RequestAnalysis): boolean {
+  return result === 'Allowed' && (!conditions || conditions.conditionType === 'always')
+}
+
+/**
+ * Keep the results that explain access to a resource that several authorized resources lead to.
+ *
+ * @param results the result for each authorized resource, in order of preference
+ * @returns the unconditional allow if there is one, otherwise the first allow for each distinct
+ *   condition, otherwise the first denial of each resource
+ */
+function decisiveResults(
+  results: WildcardSimulationResourceResult[]
+): WildcardSimulationResourceResult[] {
+  const unconditional = results.find(({ analysis }) => isUnconditionallyAllowed(analysis))
+  if (unconditional) {
+    return [unconditional]
+  }
+  const allowed = results.filter(({ analysis }) => analysis.result === 'Allowed')
+  return allowed.length > 0
+    ? firstByKey(allowed, ({ analysis }) => JSON.stringify(analysis.conditions))
+    : firstByKey(results, ({ resourcePattern }) => resourcePattern)
+}
+
+/**
+ * Keep the first item for each key.
+ *
+ * @param items the items in order of preference
+ * @param keyOf gets the key of an item
+ * @returns the first item for each key, in the original order
+ */
+function firstByKey<T>(items: T[], keyOf: (item: T) => string | undefined): T[] {
+  const seen = new Set<string | undefined>()
+  return items.filter((item) => {
+    const key = keyOf(item)
+    return !seen.has(key) && seen.add(key)
+  })
 }
 
 export async function normalizeSimulationParameters(

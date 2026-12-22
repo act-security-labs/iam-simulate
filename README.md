@@ -49,6 +49,16 @@ It will also return "explains" for each statement that was evaluated, detailing 
 - Validation of Global Condition Keys for each action
 - Automatically populating context keys from the request such as `aws:PrincipalServiceName`
 
+### Actions Authorized On Another Resource
+
+AWS authorizes `ssm:GetParametersByPath` on the requested path, not on the parameters it returns. By default `runSimulation` evaluates exactly the ARN in the request. Set `expandAuthorizedResources` to ask whether a parameter can be read through any path above it. The result has the `wildcard` type, and `resourcePattern` is the path that grants access.
+
+```typescript
+await runSimulation(simulation, { expandAuthorizedResources: true })
+```
+
+`authorizedResourcesForRequest` returns the paths. Pass the tags of a parameter that exists at one of those paths in `authorizedResourceContext`.
+
 ### Anonymous Requests
 
 Use `anonymousPrincipal` to simulate unsigned requests, such as public S3 object access granted by a bucket policy. Anonymous requests do not have identity policies, session policies, permission boundaries, or SCPs; those principal-side policy inputs are rejected by `runSimulation`.
