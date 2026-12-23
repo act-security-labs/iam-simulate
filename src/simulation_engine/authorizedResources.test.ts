@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authorizedResourcesForRequest } from '../services/authorizedResources.js'
+import { authorizedResourcesForRequest } from '../core_engine/CoreSimulatorEngine.js'
 import type { Simulation } from './simulation.js'
 import { runSimulation } from './simulationEngine.js'
 import type { SimulationOptions } from './simulationOptions.js'
@@ -44,6 +44,8 @@ interface TestCase {
   parameter?: string
   boundary?: object[]
   scp?: object[]
+  session?: object[]
+  vpcEndpoint?: object[]
   principalAccount?: string
   resourcePolicy?: Simulation['resourcePolicy']
 }
@@ -55,7 +57,15 @@ interface TestCase {
  * @returns the simulation
  */
 function simulationFor(testCase: Omit<TestCase, 'name'>): Simulation {
-  const { identity, parameter = password, boundary, scp, resourcePolicy } = testCase
+  const {
+    identity,
+    parameter = password,
+    boundary,
+    scp,
+    session,
+    vpcEndpoint,
+    resourcePolicy
+  } = testCase
   return {
     request: {
       principal: `arn:aws:iam::${testCase.principalAccount ?? account}:role/reader`,
@@ -63,12 +73,14 @@ function simulationFor(testCase: Omit<TestCase, 'name'>): Simulation {
       resource: { resource: parameterArn(parameter), accountId: account },
       contextVariables: prodTags
     },
+    sessionPolicy: session && policy('session', session).policy,
     identityPolicies: [policy('identity', identity)],
     permissionBoundaryPolicies: boundary && [policy('boundary', boundary)],
     serviceControlPolicies: scp
       ? [{ orgIdentifier: 'r-root', policies: [policy('scp', scp)] }]
       : [],
     resourceControlPolicies: [],
+    vpcEndpointPolicies: vpcEndpoint && [policy('endpoint', vpcEndpoint)],
     resourcePolicy
   }
 }
@@ -168,6 +180,16 @@ const denied: (TestCase & { overallResult?: string })[] = [
     identity: [allow(['/db'])],
     scp: [allow(['/db/rds'])]
   },
+  {
+    name: 'a session policy that allows another path',
+    identity: [allow(['/db'])],
+    session: [allow(['/db/rds'])]
+  },
+  {
+    name: 'a VPC endpoint policy that allows another path',
+    identity: [allow(['/db'])],
+    vpcEndpoint: [{ ...allow(['/db/rds']), Principal: '*' }]
+  },
   { name: "the parameter's own tag", identity: [allow(['*'], prodTag)] },
   { name: "the parameter's own SSM tag", identity: [allow(['*'], prodSsmTag)] },
   {
@@ -237,6 +259,12 @@ describe('expandAuthorizedResources with open conditions', () => {
       conditions: ['aws:SourceIp']
     },
     {
+      name: 'one condition from two statements',
+      identity: [allow(['/db'], officeIp), allow(['/db/rds'], officeIp)],
+      paths: ['/db'],
+      conditions: ['aws:SourceIp']
+    },
+    {
       name: 'a condition for each path',
       identity: [allow(['/db'], officeIp), allow(['/db/rds'], officeVpc)],
       paths: ['/db', '/db/rds'],
@@ -271,6 +299,17 @@ it('evaluates the exact ARN when the option is off', async () => {
   expect(response).toMatchObject({ resultType: 'single', overallResult: 'ImplicitlyDenied' })
 })
 
+it('evaluates a real request for the root path', async () => {
+  //Given an allow on the root path, and a request for exactly that path
+  const simulation = simulationFor({ identity: [allow(['/'])], parameter: '/' })
+
+  //When simulating without the option
+  const response = await runSimulation(simulation, {})
+
+  //Then the root path is a valid resource
+  expect(response).toMatchObject({ resultType: 'single', overallResult: 'Allowed' })
+})
+
 describe('authorizedResourcesForRequest', () => {
   it('returns the paths above a parameter, and both recursive values for its parent', () => {
     //When getting the resources for a nested parameter
@@ -291,6 +330,7 @@ describe('authorizedResourcesForRequest', () => {
     ['a path', byPath, parameterArn('/db/')],
     ['the root path', byPath, parameterArn('/')],
     ['a wildcard', byPath, parameterArn('/db/*')],
+    ['a wildcard region', byPath, `arn:aws:ssm:*:${account}:parameter${password}`],
     ['a public parameter', byPath, 'arn:aws:ssm:us-east-1::parameter/aws/service/name']
   ])('returns nothing for %s', (_, action, resourceArn) => {
     expect(authorizedResourcesForRequest(action, resourceArn)).toEqual([])
