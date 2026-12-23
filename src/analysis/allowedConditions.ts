@@ -362,9 +362,7 @@ function sessionNameExpression(
   const explains = principalExplains(statement)
   if (
     !sessionArnsRequired &&
-    explains.some(
-      (explain) => explain.matches === 'Match' && isIamRoleArn(explain.principal)
-    )
+    explains.some((explain) => explain.matches === 'Match' && isIamRoleArn(explain.principal))
   ) {
     return undefined
   }
