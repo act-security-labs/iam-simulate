@@ -1,5 +1,86 @@
 [
   {
+    "name": "kms direct role grant preserves conditional boundary in Discovery",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [{ "Effect": "Allow", "Action": "kms:Sign", "Resource": "*" }]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:Sign",
+        "resource": {
+          "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Caller",
+        "contextVariables": {}
+      },
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": { "AWS": "arn:aws:iam::111111111111:root" },
+            "Action": "kms:*",
+            "Resource": "*"
+          },
+          {
+            "Effect": "Allow",
+            "Principal": { "AWS": "arn:aws:iam::111111111111:role/Caller" },
+            "Action": "kms:Sign",
+            "Resource": "*"
+          }
+        ]
+      },
+      "permissionBoundaryPolicies": [
+        {
+          "name": "boundary",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:Sign",
+                "Resource": "*",
+                "Condition": { "StringEquals": { "kms:SigningAlgorithm": "ECDSA_SHA_256" } }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "simulationOptions": { "simulationMode": "Discovery" },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "conditions": {
+            "conditionType": "condition",
+            "op": "StringEquals",
+            "key": "kms:SigningAlgorithm",
+            "values": ["ECDSA_SHA_256"],
+            "sources": [
+              {
+                "policyType": "permissionBoundary",
+                "effect": "Allow",
+                "policyIdentifier": "boundary",
+                "statementIndex": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
     "name": "kms same-no-boundary session principal without role principal",
     "simulation": {
       "identityPolicies": [
