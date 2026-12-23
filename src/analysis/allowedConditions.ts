@@ -1,4 +1,4 @@
-import { equalsIgnoreCase } from '@actsecurity/iam-utils'
+import { equalsIgnoreCase, isIamRoleArn } from '@actsecurity/iam-utils'
 import { type Condition } from '@actsecurity/iam-policy'
 import {
   type AllowedConditionExpression,
@@ -175,18 +175,25 @@ export function endpointPolicyExpression(
   return identityAllowExpression(analysis, 'endpointPolicy')
 }
 
+interface ResourceConditionOptions {
+  /** Include inferred session-name conditions; defaults to true. */
+  includeSessionName?: boolean
+  /** Require session ARN grants instead of absorbing them into role grants; defaults to false. */
+  sessionArnsRequired?: boolean
+}
+
 /**
  * Convert matching resource-policy allow statements to an allowed-condition expression.
  *
  * @param statements the matching resource-policy allow statements
- * @param includeSessionName whether inferred role-session-name requirements apply to these paths
+ * @param options controls session-name inference and boundary-bypass paths
  * @returns an expression for the resource-policy allow paths
  */
 export function resourceAllowStatementsExpression(
   statements: StatementAnalysis[],
-  includeSessionName = true
+  options?: ResourceConditionOptions
 ): AllowedConditionExpression {
-  return allowStatementsExpression(statements, 'resource', includeSessionName)
+  return allowStatementsExpression(statements, 'resource', options)
 }
 
 export function allDenyEscapeExpressions(input: {
@@ -224,20 +231,20 @@ function identityAllowExpression(
  *
  * @param statements the matching allow statement analyses
  * @param policyType the policy family containing the statements
- * @param includeSessionName whether inferred role-session-name requirements apply to these paths
+ * @param options controls session-name inference and boundary-bypass paths
  * @returns the combined expression for the allow statements
  */
 function allowStatementsExpression(
   statements: StatementAnalysis[],
   policyType: AllowedConditionSource['policyType'],
-  includeSessionName = true
+  options?: ResourceConditionOptions
 ): AllowedConditionExpression {
   if (statements.length === 0) {
     return never('noApplicableAllow')
   }
   return or(
     statements.map((statement) =>
-      statementConditionExpression(statement, policyType, false, undefined, includeSessionName)
+      statementConditionExpression(statement, policyType, false, undefined, options)
     )
   )
 }
@@ -286,7 +293,7 @@ function denyStatementsThatNeedEscapes(
  * @param policyType the policy family containing the statement
  * @param inverted whether IAM condition leaves should be inverted
  * @param orgIdentifier the organization identifier for a control-policy statement
- * @param includeSessionName whether to include an inferred role-session-name requirement
+ * @param options controls session-name inference and boundary-bypass paths
  * @returns the expression for the statement's ignored requirements
  */
 function statementConditionExpression(
@@ -294,16 +301,17 @@ function statementConditionExpression(
   policyType: AllowedConditionSource['policyType'],
   inverted: boolean,
   orgIdentifier?: string,
-  includeSessionName = true
+  options?: ResourceConditionOptions
 ): AllowedConditionExpression {
   const source = sourceForStatement(statement, policyType, orgIdentifier)
   const conditions = statement.ignoredConditions ?? []
   const conditionExpressions: AllowedConditionExpression[] = conditions.map((condition) =>
     conditionLeaf(condition, source, inverted)
   )
-  const sessionExpression = includeSessionName
-    ? sessionNameExpression(statement, source)
-    : undefined
+  const sessionExpression =
+    (options?.includeSessionName ?? true)
+      ? sessionNameExpression(statement, source, options?.sessionArnsRequired ?? false)
+      : undefined
   if (sessionExpression) {
     conditionExpressions.push(sessionExpression)
   }
@@ -341,15 +349,25 @@ function conditionLeaf(
   }
 }
 
+/** Convert matched session principals to a requirement, preserving distinct boundary-bypass paths. */
 function sessionNameExpression(
   statement: StatementAnalysis,
-  source: AllowedConditionSource
+  source: AllowedConditionSource,
+  sessionArnsRequired: boolean
 ): AllowedSessionNameCondition | undefined {
   if (!statement.ignoredRoleSessionName) {
     return undefined
   }
 
-  const names = principalExplains(statement)
+  const explains = principalExplains(statement)
+  if (
+    !sessionArnsRequired &&
+    explains.some((explain) => explain.matches === 'Match' && isIamRoleArn(explain.principal))
+  ) {
+    return undefined
+  }
+  const names = explains
+    .filter((explain) => explain.matches === 'Match')
     .map((explain) => sessionNameFromAssumedRoleArn(explain.principal))
     .filter((name): name is string => name !== undefined)
 
@@ -364,7 +382,7 @@ function sessionNameExpression(
   }
 }
 
-function principalExplains(statement: StatementAnalysis): { principal: string }[] {
+function principalExplains(statement: StatementAnalysis): { principal: string; matches: string }[] {
   const principals = statement.explain.principals ?? statement.explain.notPrincipals
   if (!principals) {
     return []

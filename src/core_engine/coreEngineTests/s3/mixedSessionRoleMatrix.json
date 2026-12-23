@@ -1,0 +1,412 @@
+[
+  {
+    "name": "s3 same-no-boundary session principal without role principal",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::example-bucket/object",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::111111111111:role/Caller",
+      "context": {}
+    },
+    "simulation": {
+      "mode": "Discovery"
+    },
+    "identityPolicies": [],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:sts::111111111111:assumed-role/Caller/named",
+              "arn:aws:sts::111111111111:assumed-role/Other/unrelated"
+            ]
+          },
+          "Action": "s3:GetObject",
+          "Resource": "*"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true,
+      "conditions": {
+        "conditionType": "sessionName",
+        "sessionName": ["named"],
+        "sources": [
+          {
+            "policyType": "resource",
+            "effect": "Allow",
+            "policyIdentifier": "ResourcePolicy",
+            "statementIndex": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "s3 same-no-boundary session principal with role principal",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::example-bucket/object",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::111111111111:role/Caller",
+      "context": {}
+    },
+    "simulation": {
+      "mode": "Discovery"
+    },
+    "identityPolicies": [],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:sts::111111111111:assumed-role/Caller/named",
+              "arn:aws:sts::111111111111:assumed-role/Other/unrelated",
+              "arn:aws:iam::111111111111:role/Caller"
+            ]
+          },
+          "Action": "s3:GetObject",
+          "Resource": "*"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true
+    }
+  },
+  {
+    "name": "s3 same-allowed-boundary session principal without role principal",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::example-bucket/object",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::111111111111:role/Caller",
+      "context": {}
+    },
+    "simulation": {
+      "mode": "Discovery"
+    },
+    "identityPolicies": [],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:sts::111111111111:assumed-role/Caller/named",
+              "arn:aws:sts::111111111111:assumed-role/Other/unrelated"
+            ]
+          },
+          "Action": "s3:GetObject",
+          "Resource": "*"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true,
+      "conditions": {
+        "conditionType": "sessionName",
+        "sessionName": ["named"],
+        "sources": [
+          {
+            "policyType": "resource",
+            "effect": "Allow",
+            "policyIdentifier": "ResourcePolicy",
+            "statementIndex": 1
+          }
+        ]
+      }
+    },
+    "permissionBoundaries": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "s3 same-allowed-boundary session principal with role principal",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::example-bucket/object",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::111111111111:role/Caller",
+      "context": {}
+    },
+    "simulation": {
+      "mode": "Discovery"
+    },
+    "identityPolicies": [],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:sts::111111111111:assumed-role/Caller/named",
+              "arn:aws:sts::111111111111:assumed-role/Other/unrelated",
+              "arn:aws:iam::111111111111:role/Caller"
+            ]
+          },
+          "Action": "s3:GetObject",
+          "Resource": "*"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true
+    },
+    "permissionBoundaries": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "s3 same-implicit-boundary session principal without role principal",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::example-bucket/object",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::111111111111:role/Caller",
+      "context": {}
+    },
+    "simulation": {
+      "mode": "Discovery"
+    },
+    "identityPolicies": [],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:sts::111111111111:assumed-role/Caller/named",
+              "arn:aws:sts::111111111111:assumed-role/Other/unrelated"
+            ]
+          },
+          "Action": "s3:GetObject",
+          "Resource": "*"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true,
+      "conditions": {
+        "conditionType": "sessionName",
+        "sessionName": ["named"],
+        "sources": [
+          {
+            "policyType": "resource",
+            "effect": "Allow",
+            "policyIdentifier": "ResourcePolicy",
+            "statementIndex": 1
+          }
+        ]
+      }
+    },
+    "permissionBoundaries": [
+      {
+        "Version": "2012-10-17",
+        "Statement": []
+      }
+    ]
+  },
+  {
+    "name": "s3 same-implicit-boundary session principal with role principal",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::example-bucket/object",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::111111111111:role/Caller",
+      "context": {}
+    },
+    "simulation": {
+      "mode": "Discovery"
+    },
+    "identityPolicies": [],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:sts::111111111111:assumed-role/Caller/named",
+              "arn:aws:sts::111111111111:assumed-role/Other/unrelated",
+              "arn:aws:iam::111111111111:role/Caller"
+            ]
+          },
+          "Action": "s3:GetObject",
+          "Resource": "*"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true,
+      "conditions": {
+        "conditionType": "sessionName",
+        "sessionName": ["named"],
+        "sources": [
+          {
+            "policyType": "resource",
+            "effect": "Allow",
+            "policyIdentifier": "ResourcePolicy",
+            "statementIndex": 1
+          }
+        ]
+      }
+    },
+    "permissionBoundaries": [
+      {
+        "Version": "2012-10-17",
+        "Statement": []
+      }
+    ]
+  },
+  {
+    "name": "s3 cross-account session principal without role principal",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::example-bucket/object",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::222222222222:role/Caller",
+      "context": {}
+    },
+    "simulation": {
+      "mode": "Discovery"
+    },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*"
+          }
+        ]
+      }
+    ],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:sts::222222222222:assumed-role/Caller/named",
+              "arn:aws:sts::222222222222:assumed-role/Other/unrelated"
+            ]
+          },
+          "Action": "s3:GetObject",
+          "Resource": "*"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true,
+      "conditions": {
+        "conditionType": "sessionName",
+        "sessionName": ["named"],
+        "sources": [
+          {
+            "policyType": "resource",
+            "effect": "Allow",
+            "policyIdentifier": "ResourcePolicy",
+            "statementIndex": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "s3 cross-account session principal with role principal",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": {
+        "resource": "arn:aws:s3:::example-bucket/object",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::222222222222:role/Caller",
+      "context": {}
+    },
+    "simulation": {
+      "mode": "Discovery"
+    },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*"
+          }
+        ]
+      }
+    ],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:sts::222222222222:assumed-role/Caller/named",
+              "arn:aws:sts::222222222222:assumed-role/Other/unrelated",
+              "arn:aws:iam::222222222222:role/Caller"
+            ]
+          },
+          "Action": "s3:GetObject",
+          "Resource": "*"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true
+    }
+  }
+]
