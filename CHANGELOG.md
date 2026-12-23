@@ -1,3 +1,10 @@
+## [0.1.218](https://github.com/act-security-labs/iam-simulate/compare/v0.1.217...v0.1.218) (2026-12-23)
+
+
+### Bug Fixes
+
+* correct mixed role and session principal conditions ([#245](https://github.com/act-security-labs/iam-simulate/issues/245)) ([7e6a42a](https://github.com/act-security-labs/iam-simulate/commit/7e6a42a8454d06653a87ac892aac66fdaab0f9fd))
+
 ## [0.1.217](https://github.com/act-security-labs/iam-simulate/compare/v0.1.216...v0.1.217) (2026-12-19)
 
 ## [0.1.216](https://github.com/act-security-labs/iam-simulate/compare/v0.1.215...v0.1.216) (2026-12-16)
