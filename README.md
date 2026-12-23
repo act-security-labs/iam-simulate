@@ -218,7 +218,7 @@ const simulation: Simulation = {
 
 - `resultType: 'error'` includes `errors` and no simulation results.
 - `resultType: 'single'` includes `overallResult` and a single `result`.
-- `resultType: 'wildcard'` includes `overallResult` and `results` for each matching pattern.
+- `resultType: 'wildcard'` includes `overallResult` and `results` for each matching pattern. If the requested pattern is implicitly denied for every resource type, `results` contains that denial for each one.
 
 const response = await runSimulation(simulation, {})
 //Check for validation errors (errors are returned at the response level):

@@ -117,7 +117,13 @@
     },
     "simulationOptions": {},
     "expected": {
-      "results": [],
+      "results": [
+        {
+          "resourceType": "object",
+          "resourcePattern": "arn:aws:s3:::blocked-example-bucket/*",
+          "result": "ImplicitlyDenied"
+        }
+      ],
       "overallResult": "ImplicitlyDenied",
       "resultType": "wildcard"
     }

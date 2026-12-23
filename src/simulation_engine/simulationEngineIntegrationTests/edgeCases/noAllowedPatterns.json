@@ -32,7 +32,13 @@
     },
     "simulationOptions": {},
     "expected": {
-      "results": [],
+      "results": [
+        {
+          "resourceType": "object",
+          "resourcePattern": "arn:aws:s3:::examplebucket/*",
+          "result": "ImplicitlyDenied"
+        }
+      ],
       "overallResult": "ImplicitlyDenied",
       "resultType": "wildcard"
     }

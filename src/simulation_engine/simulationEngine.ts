@@ -170,8 +170,9 @@ export interface WildcardResourceSimulationResults {
   /**
    * The results of the simulation or simulations that were run.
    * If it is a wildcard only action or the resource ARN contains no wildcards, this will contain a single result.
-   * If the resource ARN contains a wildcard and the action is not a wildcard-only action, this may contain no
-   * results, or one result for each matching pattern found in the provided identity and resource policies.
+   * If the resource ARN contains a wildcard and the action is not a wildcard-only action, this contains one
+   * result for each matching pattern found in the provided identity and resource policies. If the requested pattern
+   * is implicitly denied for every resource type, it contains that denial for each resource type.
    */
   results: WildcardSimulationResourceResult[]
 }
@@ -564,6 +565,7 @@ export async function runSimulation(
 
   // Here, we know it is a wildcard resource and not a wildcard-only action, so we need to run multiple simulations
   const simulationResults: WildcardSimulationResourceResult[] = []
+  const implicitDenials: WildcardSimulationResourceResult[] = []
   const resourceTypesToSimulate: Array<ResourceType> =
     resourceTypes && resourceTypes.length > 0 ? resourceTypes : []
   for (const resourceType of resourceTypesToSimulate) {
@@ -587,10 +589,17 @@ export async function runSimulation(
         resourceType: resourceType.key,
         resourcePattern: resourceArn
       })
-    } else if (exactPatternResult.result !== 'ImplicitlyDenied') {
+    } else if (exactPatternResult.result === 'ImplicitlyDenied') {
       // If the requested pattern is implicitly denied, narrower overlapping policy patterns cannot
       // make the overall request allowed because exact-pattern evaluation already considers any
       // overlapping identity, resource, and guardrail policy statements.
+      implicitDenials.push({
+        analysis: exactPatternResult,
+        ignoredContextKeys,
+        resourceType: resourceType.key,
+        resourcePattern: resourceArn
+      })
+    } else {
       const identityResourceStrings = getMatchingResourceStringsForPolicies(
         identityPoliciesThatGrantAccess,
         simulation.request.action,
@@ -658,11 +667,12 @@ export async function runSimulation(
     }
   }
 
-  const overallResult = calculateOverallResult(simulationResults)
+  // An implicit denial explains the overall result only when no pattern was allowed or explicitly denied.
+  const results = simulationResults.length > 0 ? simulationResults : implicitDenials
   return {
     resultType: 'wildcard',
-    overallResult,
-    results: simulationResults
+    overallResult: calculateOverallResult(results),
+    results
   }
 }
 

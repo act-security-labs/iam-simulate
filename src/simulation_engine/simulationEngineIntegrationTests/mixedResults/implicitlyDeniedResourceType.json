@@ -1,0 +1,104 @@
+[
+  {
+    "name": "implicit denial of one resource type is not reported when another is allowed",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "tagged-only",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "glue:CreateCatalog",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "aws:ResourceTag/env": "dev"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": null,
+      "request": {
+        "action": "glue:CreateCatalog",
+        "resource": {
+          "resource": "arn:aws:glue:us-east-1:123456789012:*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Alice",
+        "contextVariables": {
+          "aws:ResourceTag/env": "dev"
+        }
+      }
+    },
+    "simulationOptions": {},
+    "expected": {
+      "results": [
+        {
+          "resourceType": "catalog",
+          "resourcePattern": "*",
+          "result": "Allowed"
+        }
+      ],
+      "overallResult": "Allowed",
+      "resultType": "wildcard"
+    }
+  },
+  {
+    "name": "implicit denial of one resource type does not replace an explicit denial of another",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "tagged-only",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Deny",
+                "Action": "glue:CreateCatalog",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "aws:ResourceTag/env": "dev"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": null,
+      "request": {
+        "action": "glue:CreateCatalog",
+        "resource": {
+          "resource": "arn:aws:glue:us-east-1:123456789012:*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Alice",
+        "contextVariables": {
+          "aws:ResourceTag/env": "dev"
+        }
+      }
+    },
+    "simulationOptions": {},
+    "expected": {
+      "results": [
+        {
+          "resourceType": "catalog",
+          "resourcePattern": "arn:aws:glue:us-east-1:123456789012:*",
+          "result": "ExplicitlyDenied"
+        }
+      ],
+      "overallResult": "ExplicitlyDenied",
+      "resultType": "wildcard"
+    }
+  }
+]
