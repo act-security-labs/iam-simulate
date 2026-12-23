@@ -26,13 +26,8 @@ import { requestMatchesStatementResources } from '../resource/resource.js'
 import { DefaultServiceAuthorizer } from '../services/DefaultServiceAuthorizer.js'
 import { IamServiceAuthorizer } from '../services/IamServiceAuthorizer.js'
 import { KmsServiceAuthorizer } from '../services/KmsServiceAuthorizer.js'
-import {
-  type AuthorizedResource,
-  type ServiceAuthorizer,
-  type ServiceSettings
-} from '../services/ServiceAuthorizer.js'
+import { type ServiceAuthorizer, type ServiceSettings } from '../services/ServiceAuthorizer.js'
 import { S3ServiceAuthorizer } from '../services/s3/S3ServiceAuthorizer.js'
-import { SsmServiceAuthorizer } from '../services/SsmServiceAuthorizer.js'
 import { StsServiceAuthorizer } from '../services/StsServiceAuthorizer.js'
 import {
   identityStatementAllows,
@@ -145,8 +140,7 @@ const serviceEngines: Record<string, new () => ServiceAuthorizer> = {
   kms: KmsServiceAuthorizer,
   sts: StsServiceAuthorizer,
   iam: IamServiceAuthorizer,
-  s3: S3ServiceAuthorizer,
-  ssm: SsmServiceAuthorizer
+  s3: S3ServiceAuthorizer
 }
 
 /**
@@ -267,35 +261,11 @@ export function authorize(request: AuthorizationRequest): RequestAnalysis {
  * @returns the service authorizer for the request
  */
 export function getServiceAuthorizer(request: AuthorizationRequest): ServiceAuthorizer {
-  return serviceAuthorizerFor(request.request.action.service())
-}
-
-/**
- * Get the resources AWS can authorize an action on when that is not the resource being accessed.
- * Being allowed on any one of them is enough to access the resource.
- *
- * @param action the action in the request, such as `ssm:GetParametersByPath`
- * @param resourceArn the ARN of the resource being accessed
- * @returns the resources in order of preference, or an empty array when AWS authorizes the action
- *   on the accessed resource itself
- */
-export function authorizedResourcesForRequest(
-  action: string,
-  resourceArn: string
-): AuthorizedResource[] {
-  const [service] = action.split(':')
-  return serviceAuthorizerFor(service).authorizedResources?.(action, resourceArn) ?? []
-}
-
-/**
- * Get the authorizer registered for a service.
- *
- * @param service the service prefix of the action
- * @returns the service specific authorizer, or the default one
- */
-function serviceAuthorizerFor(service: string): ServiceAuthorizer {
-  const serviceEngine = serviceEngines[service.toLowerCase()] ?? DefaultServiceAuthorizer
-  return new serviceEngine()
+  const serviceName = request.request.action.service().toLowerCase()
+  if (serviceEngines[serviceName]) {
+    return new serviceEngines[serviceName]()
+  }
+  return new DefaultServiceAuthorizer()
 }
 
 /**

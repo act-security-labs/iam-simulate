@@ -31,7 +31,6 @@ import {
 import { DiscoveryContextKeyConstraints } from '../context_keys/discoveryContextKeyConstraints.js'
 import {
   authorize,
-  authorizedResourcesForRequest,
   type ControlPolicies,
   type PolicyWithName,
   type SimulationMode,
@@ -40,7 +39,10 @@ import {
 import { type EvaluationResult, type RequestAnalysis } from '../evaluate.js'
 import { AwsRequestImpl } from '../request/request.js'
 import { RequestContextImpl } from '../requestContext.js'
-import { type AuthorizedResource } from '../services/ServiceAuthorizer.js'
+import {
+  authorizedResourcesForRequest,
+  type AuthorizedResource
+} from '../services/authorizedResources.js'
 import { allowedContextKeysForRequest } from './contextKeys.js'
 import { calculateOverallResult } from './overallResult.js'
 import { getMatchingResourceStringsForPolicies } from './policyResources.js'

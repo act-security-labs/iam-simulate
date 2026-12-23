@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authorizedResourcesForRequest } from '../core_engine/CoreSimulatorEngine.js'
+import { authorizedResourcesForRequest } from '../services/authorizedResources.js'
 import type { Simulation } from './simulation.js'
 import { runSimulation } from './simulationEngine.js'
 import type { SimulationOptions } from './simulationOptions.js'
