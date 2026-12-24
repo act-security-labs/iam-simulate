@@ -39,6 +39,10 @@ import {
 import { type EvaluationResult, type RequestAnalysis } from '../evaluate.js'
 import { AwsRequestImpl } from '../request/request.js'
 import { RequestContextImpl } from '../requestContext.js'
+import {
+  authorizedResourcesForRequest,
+  type AuthorizedResource
+} from '../services/authorizedResources.js'
 import { allowedContextKeysForRequest } from './contextKeys.js'
 import { calculateOverallResult } from './overallResult.js'
 import { getMatchingResourceStringsForPolicies } from './policyResources.js'
@@ -445,6 +449,16 @@ export async function runSimulation(
     }
   }
 
+  if (simulationOptions.expandAuthorizedResources) {
+    const authorizedResources = authorizedResourcesForRequest(
+      simulation.request.action,
+      resourceArn
+    )
+    if (authorizedResources.length > 0) {
+      return simulateAuthorizedResources(simulation, simulationOptions, authorizedResources)
+    }
+  }
+
   const actionDetails = await iamActionDetails(service, action)
   const isWildCardOnlyAction = actionDetails.isWildcardOnly
   const actionBlockedForAnonymous = actionDetails.blockAnon === true
@@ -663,6 +677,87 @@ export async function runSimulation(
     resultType: 'wildcard',
     overallResult,
     results: simulationResults
+  }
+}
+
+/**
+ * Simulate a request on each resource AWS can authorize it on, each as its own complete request.
+ * The tags and the resource policy of the accessed resource do not apply to the others.
+ *
+ * @param simulation the simulation of accessing the resource
+ * @param simulationOptions the options of that simulation
+ * @param authorizedResources the resources to evaluate, in order of preference
+ * @returns the first unconditional allow if there is one, otherwise the first allow for each
+ *   distinct condition, otherwise the first denial of each resource
+ */
+async function simulateAuthorizedResources(
+  simulation: Simulation,
+  simulationOptions: Partial<SimulationOptions>,
+  authorizedResources: AuthorizedResource[]
+): Promise<RunSimulationResults> {
+  const { request } = simulation
+  const contextWithoutTags = Object.fromEntries(
+    Object.entries(request.contextVariables).filter(([key]) => !/^[^:]+:resourcetag\//i.test(key))
+  )
+  const results: WildcardSimulationResourceResult[] = []
+
+  for (const { resourceArn, contextVariables } of authorizedResources) {
+    const resourceContext = {
+      ...simulationOptions.authorizedResourceContext?.[resourceArn],
+      ...contextVariables
+    }
+    const knownKeys = ['/^[^:]+:resourcetag/.*/', ...Object.keys(resourceContext)]
+    const response = await runSimulation(
+      {
+        ...simulation,
+        request: {
+          ...request,
+          resource: { ...request.resource, resource: resourceArn },
+          contextVariables: { ...contextWithoutTags, ...resourceContext }
+        },
+        resourcePolicy: undefined
+      },
+      {
+        ...simulationOptions,
+        expandAuthorizedResources: false,
+        discoveryContextKeyConstraints: [
+          ...(simulationOptions.discoveryContextKeyConstraints ?? []),
+          ...knownKeys.map((keyName) => ({
+            keyName,
+            presenceIsKnown: true as const,
+            valueIsKnown: true as const
+          }))
+        ]
+      }
+    )
+    if (response.resultType !== 'single') {
+      return response
+    }
+
+    const result = {
+      ...response.result,
+      resourceType: response.result.resourceType!,
+      resourcePattern: resourceArn
+    }
+    const { result: evaluationResult, conditions } = result.analysis
+    if (evaluationResult === 'Allowed' && (!conditions || conditions.conditionType === 'always')) {
+      return { resultType: 'wildcard', overallResult: 'Allowed', results: [result] }
+    }
+    results.push(result)
+  }
+
+  const allowed = results.filter(({ analysis }) => analysis.result === 'Allowed')
+  const reported = allowed.length > 0 ? allowed : results
+  // Two conditions are the same whichever statements they come from.
+  const keys = reported.map(({ analysis, resourcePattern }) =>
+    allowed.length > 0
+      ? JSON.stringify(analysis.conditions, (name, value) => (name === 'sources' ? null : value))
+      : resourcePattern
+  )
+  return {
+    resultType: 'wildcard',
+    overallResult: calculateOverallResult(results),
+    results: reported.filter((_, index) => keys.indexOf(keys[index]) === index)
   }
 }
 
