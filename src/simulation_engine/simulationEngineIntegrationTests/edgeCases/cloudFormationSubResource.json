@@ -30,7 +30,13 @@
     },
     "simulationOptions": {},
     "expected": {
-      "results": [],
+      "results": [
+        {
+          "resourceType": "parameter",
+          "resourcePattern": "arn:aws:ssm:us-east-1:123456789012:parameter/*",
+          "result": "ImplicitlyDenied"
+        }
+      ],
       "overallResult": "ImplicitlyDenied",
       "resultType": "wildcard"
     }

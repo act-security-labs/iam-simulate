@@ -22,6 +22,7 @@ import {
   type ValidationError
 } from '@actsecurity/iam-policy'
 import { describe, expect, it, vi } from 'vitest'
+import { getDenialReasons } from '../analysis/analyzeResults.js'
 import { anonymousPrincipal } from '../index.js'
 import type { Simulation } from './simulation.js'
 import { normalizeSimulationParameters, runSimulation } from './simulationEngine.js'
@@ -1596,6 +1597,53 @@ describe('runSimulation', () => {
       throw new Error('Expected wildcard result')
     }
     expect(response.overallResult).toEqual('ImplicitlyDenied')
+  })
+
+  it('should return the reason a wildcard request is implicitly denied', async () => {
+    //Given an identity policy that allows a wildcard request and a permission boundary that does not
+    const simulation: Simulation = {
+      identityPolicies: [
+        {
+          name: 'allow-all',
+          policy: {
+            Version: '2012-10-17',
+            Statement: [{ Effect: 'Allow', Action: '*', Resource: '*' }]
+          }
+        }
+      ],
+      permissionBoundaryPolicies: [
+        {
+          name: 'other-bucket-only',
+          policy: {
+            Version: '2012-10-17',
+            Statement: [
+              { Effect: 'Allow', Action: 's3:GetObject', Resource: 'arn:aws:s3:::otherbucket/*' }
+            ]
+          }
+        }
+      ],
+      serviceControlPolicies: [],
+      resourceControlPolicies: [],
+      request: {
+        action: 's3:GetObject',
+        resource: { resource: 'arn:aws:s3:::examplebucket/*', accountId: '123456789012' },
+        principal: 'arn:aws:iam::123456789012:user/Alice',
+        contextVariables: {}
+      }
+    }
+
+    //When the simulation is run
+    const response = await runSimulation(simulation, {})
+
+    //Then the denial names the permission boundary
+    expect(response.resultType).toEqual('wildcard')
+    if (response.resultType !== 'wildcard') {
+      throw new Error('Expected wildcard result')
+    }
+    expect(response.overallResult).toEqual('ImplicitlyDenied')
+    expect(response.results.map(({ analysis }) => getDenialReasons(analysis))).toEqual([
+      [{ policyType: 'pb', denialType: 'Implicit', blocking: true }]
+    ])
   })
 
   describe('anonymous requests', () => {
