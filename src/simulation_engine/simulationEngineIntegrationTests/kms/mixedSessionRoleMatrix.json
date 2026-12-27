@@ -1,0 +1,564 @@
+[
+  {
+    "name": "kms same-no-boundary session principal without role principal",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:DescribeKey",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:DescribeKey",
+        "resource": {
+          "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Caller",
+        "contextVariables": {}
+      },
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": [
+                "arn:aws:sts::111111111111:assumed-role/Caller/named",
+                "arn:aws:sts::111111111111:assumed-role/Other/unrelated"
+              ]
+            },
+            "Action": "kms:DescribeKey",
+            "Resource": "*"
+          }
+        ]
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "conditions": {
+            "conditionType": "sessionName",
+            "sessionName": ["named"],
+            "sources": [
+              {
+                "policyType": "resource",
+                "effect": "Allow",
+                "statementIndex": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "kms same-no-boundary session principal with role principal",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:DescribeKey",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:DescribeKey",
+        "resource": {
+          "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Caller",
+        "contextVariables": {}
+      },
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": [
+                "arn:aws:sts::111111111111:assumed-role/Caller/named",
+                "arn:aws:sts::111111111111:assumed-role/Other/unrelated",
+                "arn:aws:iam::111111111111:role/Caller"
+              ]
+            },
+            "Action": "kms:DescribeKey",
+            "Resource": "*"
+          }
+        ]
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [{}]
+    }
+  },
+  {
+    "name": "kms same-allowed-boundary session principal without role principal",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:DescribeKey",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:DescribeKey",
+        "resource": {
+          "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Caller",
+        "contextVariables": {}
+      },
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": [
+                "arn:aws:sts::111111111111:assumed-role/Caller/named",
+                "arn:aws:sts::111111111111:assumed-role/Other/unrelated"
+              ]
+            },
+            "Action": "kms:DescribeKey",
+            "Resource": "*"
+          }
+        ]
+      },
+      "permissionBoundaryPolicies": [
+        {
+          "name": "boundary",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:DescribeKey",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "conditions": {
+            "conditionType": "sessionName",
+            "sessionName": ["named"],
+            "sources": [
+              {
+                "policyType": "resource",
+                "effect": "Allow",
+                "statementIndex": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "kms same-allowed-boundary session principal with role principal",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:DescribeKey",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:DescribeKey",
+        "resource": {
+          "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Caller",
+        "contextVariables": {}
+      },
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": [
+                "arn:aws:sts::111111111111:assumed-role/Caller/named",
+                "arn:aws:sts::111111111111:assumed-role/Other/unrelated",
+                "arn:aws:iam::111111111111:role/Caller"
+              ]
+            },
+            "Action": "kms:DescribeKey",
+            "Resource": "*"
+          }
+        ]
+      },
+      "permissionBoundaryPolicies": [
+        {
+          "name": "boundary",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:DescribeKey",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [{}]
+    }
+  },
+  {
+    "name": "kms same-implicit-boundary session principal without role principal",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:DescribeKey",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:DescribeKey",
+        "resource": {
+          "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Caller",
+        "contextVariables": {}
+      },
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": [
+                "arn:aws:sts::111111111111:assumed-role/Caller/named",
+                "arn:aws:sts::111111111111:assumed-role/Other/unrelated"
+              ]
+            },
+            "Action": "kms:DescribeKey",
+            "Resource": "*"
+          }
+        ]
+      },
+      "permissionBoundaryPolicies": [
+        {
+          "name": "boundary",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": []
+          }
+        }
+      ]
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "conditions": {
+            "conditionType": "sessionName",
+            "sessionName": ["named"],
+            "sources": [
+              {
+                "policyType": "resource",
+                "effect": "Allow",
+                "statementIndex": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "kms same-implicit-boundary session principal with role principal",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:DescribeKey",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:DescribeKey",
+        "resource": {
+          "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::111111111111:role/Caller",
+        "contextVariables": {}
+      },
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": [
+                "arn:aws:sts::111111111111:assumed-role/Caller/named",
+                "arn:aws:sts::111111111111:assumed-role/Other/unrelated",
+                "arn:aws:iam::111111111111:role/Caller"
+              ]
+            },
+            "Action": "kms:DescribeKey",
+            "Resource": "*"
+          }
+        ]
+      },
+      "permissionBoundaryPolicies": [
+        {
+          "name": "boundary",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": []
+          }
+        }
+      ]
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "conditions": {
+            "conditionType": "sessionName",
+            "sessionName": ["named"],
+            "sources": [
+              {
+                "policyType": "resource",
+                "effect": "Allow",
+                "statementIndex": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "kms cross-account session principal without role principal",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:DescribeKey",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:DescribeKey",
+        "resource": {
+          "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::222222222222:role/Caller",
+        "contextVariables": {}
+      },
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": [
+                "arn:aws:sts::222222222222:assumed-role/Caller/named",
+                "arn:aws:sts::222222222222:assumed-role/Other/unrelated"
+              ]
+            },
+            "Action": "kms:DescribeKey",
+            "Resource": "*"
+          }
+        ]
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [
+        {
+          "conditions": {
+            "conditionType": "sessionName",
+            "sessionName": ["named"],
+            "sources": [
+              {
+                "policyType": "resource",
+                "effect": "Allow",
+                "statementIndex": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "kms cross-account session principal with role principal",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "identity",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "kms:DescribeKey",
+                "Resource": "*"
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "request": {
+        "action": "kms:DescribeKey",
+        "resource": {
+          "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+          "accountId": "111111111111"
+        },
+        "principal": "arn:aws:iam::222222222222:role/Caller",
+        "contextVariables": {}
+      },
+      "resourcePolicy": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Principal": {
+              "AWS": [
+                "arn:aws:sts::222222222222:assumed-role/Caller/named",
+                "arn:aws:sts::222222222222:assumed-role/Other/unrelated",
+                "arn:aws:iam::222222222222:role/Caller"
+              ]
+            },
+            "Action": "kms:DescribeKey",
+            "Resource": "*"
+          }
+        ]
+      }
+    },
+    "simulationOptions": {
+      "simulationMode": "Discovery"
+    },
+    "expected": {
+      "resultType": "single",
+      "overallResult": "Allowed",
+      "results": [{}]
+    }
+  }
+]
