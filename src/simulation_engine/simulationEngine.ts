@@ -170,9 +170,9 @@ export interface WildcardResourceSimulationResults {
   /**
    * The results of the simulation or simulations that were run.
    * If it is a wildcard only action or the resource ARN contains no wildcards, this will contain a single result.
-   * If the resource ARN contains a wildcard and the action is not a wildcard-only action, this contains one
-   * result for each matching pattern found in the provided identity and resource policies. If the requested pattern
-   * is implicitly denied for every resource type, it contains that denial for each resource type.
+   * If the resource ARN contains a wildcard and the action is not a wildcard-only action, this may contain no
+   * results, or one result for each matching pattern found in the provided identity and resource policies.
+   * If there are no such results, this contains the requested pattern for each resource type where it is implicitly denied.
    */
   results: WildcardSimulationResourceResult[]
 }
@@ -667,12 +667,12 @@ export async function runSimulation(
     }
   }
 
-  // An implicit denial explains the overall result only when no pattern was allowed or explicitly denied.
-  const results = simulationResults.length > 0 ? simulationResults : implicitDenials
+  const overallResult = calculateOverallResult(simulationResults)
   return {
     resultType: 'wildcard',
-    overallResult: calculateOverallResult(results),
-    results
+    overallResult,
+    // Return the implicit denials only when there is nothing else to return.
+    results: simulationResults.length > 0 ? simulationResults : implicitDenials
   }
 }
 

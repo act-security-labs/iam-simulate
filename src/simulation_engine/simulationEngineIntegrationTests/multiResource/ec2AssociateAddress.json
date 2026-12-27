@@ -110,5 +110,168 @@
       "overallResult": "Allowed",
       "resultType": "wildcard"
     }
+  },
+  {
+    "name": "ec2 AssociateAddress returns the implicit denial of each resource type when none is allowed",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "ec2-associate-small-instances",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "ec2:AssociateAddress",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "ec2:InstanceType": "t3.micro"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": null,
+      "request": {
+        "action": "ec2:AssociateAddress",
+        "resource": {
+          "resource": "*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Alice",
+        "contextVariables": {
+          "ec2:InstanceType": "m5.large"
+        }
+      }
+    },
+    "simulationOptions": {},
+    "expected": {
+      "results": [
+        {
+          "resourceType": "elastic-ip",
+          "resourcePattern": "*",
+          "result": "ImplicitlyDenied"
+        },
+        {
+          "resourceType": "instance",
+          "resourcePattern": "*",
+          "result": "ImplicitlyDenied"
+        },
+        {
+          "resourceType": "network-interface",
+          "resourcePattern": "*",
+          "result": "ImplicitlyDenied"
+        }
+      ],
+      "overallResult": "ImplicitlyDenied",
+      "resultType": "wildcard"
+    }
+  },
+  {
+    "name": "ec2 AssociateAddress returns only the allowed resource type when the others are implicitly denied",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "ec2-associate-small-instances",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": "ec2:AssociateAddress",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "ec2:InstanceType": "t3.micro"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": null,
+      "request": {
+        "action": "ec2:AssociateAddress",
+        "resource": {
+          "resource": "*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Alice",
+        "contextVariables": {
+          "ec2:InstanceType": "t3.micro"
+        }
+      }
+    },
+    "simulationOptions": {},
+    "expected": {
+      "results": [
+        {
+          "resourceType": "instance",
+          "resourcePattern": "*",
+          "result": "Allowed"
+        }
+      ],
+      "overallResult": "Allowed",
+      "resultType": "wildcard"
+    }
+  },
+  {
+    "name": "ec2 AssociateAddress returns only the explicitly denied resource type when the others are implicitly denied",
+    "simulation": {
+      "identityPolicies": [
+        {
+          "name": "ec2-deny-small-instances",
+          "policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Deny",
+                "Action": "ec2:AssociateAddress",
+                "Resource": "*",
+                "Condition": {
+                  "StringEquals": {
+                    "ec2:InstanceType": "t3.micro"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "serviceControlPolicies": [],
+      "resourceControlPolicies": [],
+      "resourcePolicy": null,
+      "request": {
+        "action": "ec2:AssociateAddress",
+        "resource": {
+          "resource": "*",
+          "accountId": "123456789012"
+        },
+        "principal": "arn:aws:iam::123456789012:user/Alice",
+        "contextVariables": {
+          "ec2:InstanceType": "t3.micro"
+        }
+      }
+    },
+    "simulationOptions": {},
+    "expected": {
+      "results": [
+        {
+          "resourceType": "instance",
+          "resourcePattern": "*",
+          "result": "ExplicitlyDenied"
+        }
+      ],
+      "overallResult": "ExplicitlyDenied",
+      "resultType": "wildcard"
+    }
   }
 ]
