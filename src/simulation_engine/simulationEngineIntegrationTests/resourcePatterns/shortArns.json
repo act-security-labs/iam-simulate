@@ -247,7 +247,13 @@
     },
     "expected": {
       "resultType": "wildcard",
-      "results": [],
+      "results": [
+        {
+          "resourceType": "queue",
+          "resourcePattern": "arn:aws:sqs:us-east-1:111111111111:*",
+          "result": "ImplicitlyDenied"
+        }
+      ],
       "overallResult": "ImplicitlyDenied"
     }
   },
@@ -284,7 +290,13 @@
     },
     "expected": {
       "resultType": "wildcard",
-      "results": [],
+      "results": [
+        {
+          "resourceType": "queue",
+          "resourcePattern": "arn:aws:sqs:us-east-1:111111111111:*",
+          "result": "ImplicitlyDenied"
+        }
+      ],
       "overallResult": "ImplicitlyDenied"
     }
   },
@@ -364,7 +376,13 @@
     },
     "expected": {
       "resultType": "wildcard",
-      "results": [],
+      "results": [
+        {
+          "resourceType": "queue",
+          "resourcePattern": "arn:aws:sqs:us-east-1:111111111111:*",
+          "result": "ImplicitlyDenied"
+        }
+      ],
       "overallResult": "ImplicitlyDenied"
     }
   },
@@ -401,7 +419,13 @@
     },
     "expected": {
       "resultType": "wildcard",
-      "results": [],
+      "results": [
+        {
+          "resourceType": "queue",
+          "resourcePattern": "arn:aws:sqs:us-east-1:111111111111:*",
+          "result": "ImplicitlyDenied"
+        }
+      ],
       "overallResult": "ImplicitlyDenied"
     }
   },
