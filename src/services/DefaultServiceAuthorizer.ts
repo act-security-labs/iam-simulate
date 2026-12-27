@@ -515,7 +515,7 @@ export class DefaultServiceAuthorizer implements ServiceAuthorizer {
         )
       case 'None':
         return request.resourceAnalysis.result === 'Allowed'
-          ? this.sameAccountResourcePolicyConditions(request)
+          ? this.sameAccountResourceConditionsWithAllowedBoundary(request)
           : { conditionType: 'never', reason: 'noApplicableAllow' }
       default:
         throw new Error(
@@ -535,7 +535,7 @@ export class DefaultServiceAuthorizer implements ServiceAuthorizer {
   ): AllowedConditionExpression {
     const resourceConditions =
       request.resourceAnalysis.result === 'Allowed'
-        ? this.sameAccountResourcePolicyConditions(request)
+        ? this.sameAccountResourceConditionsWithAllowedBoundary(request)
         : { conditionType: 'never' as const, reason: 'noApplicableAllow' as const }
     const identityConditions =
       request.identityAnalysis.result === 'Allowed'
@@ -561,7 +561,7 @@ export class DefaultServiceAuthorizer implements ServiceAuthorizer {
   ): AllowedConditionExpression {
     const resourceConditions =
       request.resourceAnalysis.result === 'Allowed'
-        ? this.sameAccountResourcePolicyConditions(request)
+        ? this.sameAccountResourceConditionsWithAllowedBoundary(request)
         : { conditionType: 'never' as const, reason: 'noApplicableAllow' as const }
     const identityConditions =
       request.identityAnalysis.result === 'Allowed'
@@ -573,6 +573,43 @@ export class DefaultServiceAuthorizer implements ServiceAuthorizer {
         : { conditionType: 'never' as const, reason: 'noApplicableAllow' as const }
 
     return or([resourceConditions, identityConditions])
+  }
+
+  /**
+   * Apply boundary conditions to direct resource grants that cannot bypass the boundary.
+   *
+   * @param request the service authorization request containing all analyses
+   * @returns resource grant paths with boundary restrictions where applicable
+   */
+  private sameAccountResourceConditionsWithAllowedBoundary(
+    request: ServiceAuthorizationRequest
+  ): AllowedConditionExpression {
+    const direct = this.directResourceAllowStatements(request.resourceAnalysis)
+    const bypass = this.permissionBoundaryBypassResourceAllowStatements(request)
+    // Both lists filter the same analysis objects; a mixed role/session statement has both paths.
+    const mixed = bypass.filter((statement) => {
+      const principals = statement.explain.principals
+      const explains = principals ? (Array.isArray(principals) ? principals : [principals]) : []
+      return (
+        statement.ignoredRoleSessionName &&
+        explains.some(
+          (principal) => principal.matches === 'Match' && isIamRoleArn(principal.principal)
+        ) &&
+        statement.statement.isPrincipalStatement() &&
+        !statement.statement.principals().some((principal) => principal.isWildcardPrincipal())
+      )
+    })
+    const constrained = direct.filter(
+      (statement) => !bypass.includes(statement) || mixed.includes(statement)
+    )
+    return or([
+      resourceAllowStatementsExpression(bypass.filter((statement) => !mixed.includes(statement))),
+      resourceAllowStatementsExpression(mixed, { sessionArnsRequired: true }),
+      and([
+        resourceAllowStatementsExpression(constrained, { includeSessionName: false }),
+        permissionBoundaryExpression(request.permissionBoundaryAnalysis)
+      ])
+    ])
   }
 
   /**

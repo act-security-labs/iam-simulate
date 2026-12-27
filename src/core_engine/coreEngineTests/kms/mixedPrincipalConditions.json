@@ -1,5 +1,124 @@
 [
   {
+    "name": "wildcard resource grant remains a boundary-bypassing alternative",
+    "request": {
+      "action": "kms:Sign",
+      "resource": {
+        "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::111111111111:role/AdminRole",
+      "context": {}
+    },
+    "simulation": { "mode": "Discovery" },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [{ "Effect": "Allow", "Action": "kms:Sign", "Resource": "*" }]
+      }
+    ],
+    "permissionBoundaries": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "kms:Sign",
+            "Resource": "*",
+            "Condition": { "StringEquals": { "kms:SigningAlgorithm": "ECDSA_SHA_256" } }
+          }
+        ]
+      }
+    ],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [{ "Effect": "Allow", "Principal": "*", "Action": "kms:Sign", "Resource": "*" }]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredConditions": {
+        "permissionBoundary": {
+          "allow": [
+            { "op": "StringEquals", "key": "kms:SigningAlgorithm", "values": ["ECDSA_SHA_256"] }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "direct role ARN resource grant retains permission boundary signing condition",
+    "request": {
+      "action": "kms:Sign",
+      "resource": {
+        "resource": "arn:aws:kms:us-east-1:111111111111:key/example",
+        "accountId": "111111111111"
+      },
+      "principal": "arn:aws:iam::111111111111:role/AdminRole",
+      "context": {}
+    },
+    "simulation": { "mode": "Discovery" },
+    "identityPolicies": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [{ "Effect": "Allow", "Action": "kms:Sign", "Resource": "*" }]
+      }
+    ],
+    "permissionBoundaries": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "kms:Sign",
+            "Resource": "*",
+            "Condition": { "StringEquals": { "kms:SigningAlgorithm": "ECDSA_SHA_256" } }
+          }
+        ]
+      }
+    ],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": { "AWS": "arn:aws:iam::111111111111:root" },
+          "Action": "kms:*",
+          "Resource": "*"
+        },
+        {
+          "Effect": "Allow",
+          "Principal": { "AWS": "arn:aws:iam::111111111111:role/AdminRole" },
+          "Action": "kms:Sign",
+          "Resource": "*"
+        }
+      ]
+    },
+    "expected": {
+      "response": "Allowed",
+      "ignoredConditions": {
+        "permissionBoundary": {
+          "allow": [
+            { "op": "StringEquals", "key": "kms:SigningAlgorithm", "values": ["ECDSA_SHA_256"] }
+          ]
+        }
+      },
+      "conditions": {
+        "conditionType": "condition",
+        "op": "StringEquals",
+        "key": "kms:SigningAlgorithm",
+        "values": ["ECDSA_SHA_256"],
+        "sources": [
+          {
+            "effect": "Allow",
+            "policyIdentifier": "0",
+            "policyType": "permissionBoundary",
+            "statementIndex": 1
+          }
+        ]
+      }
+    }
+  },
+  {
     "name": "mixed account and assumed-role session principals preserve the unconditional KMS account-trust path",
     "request": {
       "action": "kms:DescribeKey",

@@ -1,5 +1,143 @@
 [
   {
+    "name": "s3 direct role grant retains conditional permission boundary",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": { "resource": "arn:aws:s3:::example-bucket/object", "accountId": "111111111111" },
+      "principal": "arn:aws:iam::111111111111:role/Caller",
+      "context": {}
+    },
+    "simulation": { "mode": "Discovery" },
+    "identityPolicies": [],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": { "AWS": "arn:aws:iam::111111111111:role/Caller" },
+          "Action": "s3:GetObject",
+          "Resource": "*"
+        }
+      ]
+    },
+    "permissionBoundaries": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*",
+            "Condition": { "StringEquals": { "aws:SourceVpce": "vpce-example" } }
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "response": "Allowed",
+      "ignoredConditions": {
+        "permissionBoundary": {
+          "allow": [{ "op": "StringEquals", "key": "aws:SourceVpce", "values": ["vpce-example"] }]
+        }
+      },
+      "conditions": {
+        "conditionType": "condition",
+        "op": "StringEquals",
+        "key": "aws:SourceVpce",
+        "values": ["vpce-example"],
+        "sources": [
+          {
+            "policyType": "permissionBoundary",
+            "effect": "Allow",
+            "policyIdentifier": "0",
+            "statementIndex": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "s3 mixed role and named session retains boundary or session alternative",
+    "request": {
+      "action": "s3:GetObject",
+      "resource": { "resource": "arn:aws:s3:::example-bucket/object", "accountId": "111111111111" },
+      "principal": "arn:aws:iam::111111111111:role/Caller",
+      "context": {}
+    },
+    "simulation": { "mode": "Discovery" },
+    "identityPolicies": [],
+    "resourcePolicy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": [
+              "arn:aws:iam::111111111111:role/Caller",
+              "arn:aws:sts::111111111111:assumed-role/Caller/named"
+            ]
+          },
+          "Action": "s3:GetObject",
+          "Resource": "*"
+        }
+      ]
+    },
+    "permissionBoundaries": [
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "*",
+            "Condition": { "StringEquals": { "aws:SourceVpce": "vpce-example" } }
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "response": "Allowed",
+      "ignoredRoleSessionName": true,
+      "ignoredConditions": {
+        "permissionBoundary": {
+          "allow": [{ "op": "StringEquals", "key": "aws:SourceVpce", "values": ["vpce-example"] }]
+        }
+      },
+      "conditions": {
+        "conditionType": "group",
+        "operator": "or",
+        "conditions": [
+          {
+            "conditionType": "sessionName",
+            "sessionName": ["named"],
+            "sources": [
+              {
+                "policyType": "resource",
+                "effect": "Allow",
+                "policyIdentifier": "ResourcePolicy",
+                "statementIndex": 1
+              }
+            ]
+          },
+          {
+            "conditionType": "condition",
+            "op": "StringEquals",
+            "key": "aws:SourceVpce",
+            "values": ["vpce-example"],
+            "sources": [
+              {
+                "policyType": "permissionBoundary",
+                "effect": "Allow",
+                "policyIdentifier": "0",
+                "statementIndex": 1
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
     "name": "s3 same-no-boundary session principal without role principal",
     "request": {
       "action": "s3:GetObject",
