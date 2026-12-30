@@ -54,6 +54,10 @@ export {
   type SimulationOrgPolicies,
   type SimulationRequestPrincipal
 } from './simulation_engine/simulation.js'
+export {
+  authorizedResourcesForRequest,
+  type AuthorizedResource
+} from './services/authorizedResources.js'
 export { runSimulation } from './simulation_engine/simulationEngine.js'
 export type {
   ErrorSimulationResult,

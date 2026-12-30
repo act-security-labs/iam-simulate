@@ -2,6 +2,7 @@ import { iamActionDetails, iamResourceTypeDetails, type ResourceType } from '@ac
 import { mostSpecificMatchingResourceTypePatterns } from '@actsecurity/iam-utils'
 
 const qualifiedLambdaFunctionArnPattern = /^arn:[^:]+:lambda:[^:]+:[^:]+:function:[^:]+:([^:]+)$/i
+const ssmRootPathArnPattern = /^arn:[^:]+:ssm:[^:]+:[^:]+:parameter\/$/i
 const numericQualifierPattern = /^\d+$/
 
 /**
@@ -27,8 +28,10 @@ export async function getResourceTypesForAction(
     actionResourceTypes.push(await iamResourceTypeDetails(service, rt.name))
   }
 
+  // The SSM root path is a parameter ARN with an empty name, which the type pattern does not match.
+  const typedResource = ssmRootPathArnPattern.test(resource) ? `${resource}root` : resource
   const matchingPatterns = mostSpecificMatchingResourceTypePatterns(
-    resource,
+    typedResource,
     actionResourceTypes.map((resourceType) => resourceType.arn)
   )
 
