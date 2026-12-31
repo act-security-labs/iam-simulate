@@ -8,6 +8,18 @@ import { isS3BucketOrObjectArn, isWildcardOnlyAction, lowerCaseAll } from '../ut
 import { getResourceTypesForAction } from './resourceTypes.js'
 
 /**
+ * Keys S3 adds to a request made through an access point. The service authorization reference
+ * lists them only for access point management actions, but bucket policies use them to delegate
+ * access control to access points.
+ * https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-points-policies.html
+ */
+const s3AccessPointRequestKeys = [
+  's3:dataaccesspointaccount',
+  's3:dataaccesspointarn',
+  's3:accesspointnetworkorigin'
+]
+
+/**
  * Get the allowed context keys for a request.
  *
  * @param service The service the action belongs to
@@ -52,6 +64,7 @@ export async function allowedContextKeysForRequest(
   const allKeys = [
     ...lowerCaseAll(resourceTypeConditions),
     ...actionConditionKeys,
+    ...(canUseS3AccessPoint(service, actionDetails) ? s3AccessPointRequestKeys : []),
     ...lowerCaseGlobalConditionKeys()
   ]
 
@@ -62,6 +75,25 @@ export async function allowedContextKeysForRequest(
   // Filter out S3 ABAC keys if bucket ABAC is not enabled
   return allKeys.filter(
     (key) => !key.startsWith('aws:resourcetag/') && !key.startsWith('s3:buckettag/')
+  )
+}
+
+/**
+ * Check whether an action can be requested through an S3 access point.
+ *
+ * @param service The service the action belongs to
+ * @param actionDetails The details of the action
+ * @returns true if the action supports an access point or an object behind one
+ */
+function canUseS3AccessPoint(
+  service: string,
+  actionDetails: Awaited<ReturnType<typeof iamActionDetails>>
+): boolean {
+  return (
+    equalsIgnoreCase(service, 's3') &&
+    actionDetails.resourceTypes.some(({ name }) =>
+      ['accesspoint', 'accesspointobject'].includes(name)
+    )
   )
 }
 
