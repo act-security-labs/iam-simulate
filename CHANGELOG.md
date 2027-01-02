@@ -1,3 +1,5 @@
+## [0.1.220](https://github.com/act-security-labs/iam-simulate/compare/v0.1.219...v0.1.220) (2027-01-02)
+
 ## [0.1.219](https://github.com/act-security-labs/iam-simulate/compare/v0.1.218...v0.1.219) (2026-12-26)
 
 ## [0.1.218](https://github.com/act-security-labs/iam-simulate/compare/v0.1.217...v0.1.218) (2026-12-23)
